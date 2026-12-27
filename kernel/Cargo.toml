@@ -1,0 +1,15 @@
+[package]
+name = "wfos-kernel64"
+version = "0.2.0"
+edition = "2021"
+
+[[bin]]
+name = "wfos-kernel64"
+path = "src/main.rs"
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = false
+lto = false
+codegen-units = 1
