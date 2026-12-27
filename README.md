@@ -2,7 +2,7 @@
 
 一个从引导扇区写到桌面的 64 位操作系统。自带文件系统、图形桌面和 Windows 程序兼容层。
 
-![wfOS x64 桌面](https://aka.doubaocdn.com/s/9RboNHpI7H)
+![wfOS x64 桌面](https://aka.doubaocdn.com/s/xbvc32tnQ8)
 
 ## 能做什么
 
@@ -11,15 +11,24 @@
 - **能跑 Windows 程序**：自带兼容层，真实的 Win32 与 Win64 可执行文件可直接加载运行，导入表、重定位、系统调用逐项实现
 - **完整桌面**：自适应分辨率、窗口、任务栏、开始按钮、系统信息、关于页，图形全部自己画
 - **中文原生**：四千余汉字字形内嵌在内核里，界面与控制台全中文
-- **极小**：内核约 200 KB，整盘镜像 1.5 MB
+- **极小**：内核约 190 KB，整盘镜像 1.5 MB
 - **干净**：不联网、不上传、不写硬盘，跑在内存里，关机即消失
 - **用户态隔离**：应用跑在最低权限环，出错只影响自己
 
 ## 运行
 
-1. 下载 `wfos-x64.iso`
-2. 写入光盘/U 盘，或直接在虚拟机（VMware / VirtualBox / QEMU）里挂载启动
-3. 传统 BIOS 引导；UEFI 原生引导在路线图里
+**方式一：直接构建（推荐）**
+
+```bash
+bash build.sh                      # 产出 build/out/wfos-x64.iso
+python3 tools/run64.py build/out/wfos-x64.iso shot.png 10   # 无头跑一遍并截图
+```
+
+**方式二：用现成镜像**
+
+把 `wfos-x64.iso` 写入光盘/U 盘，或直接在虚拟机（VMware / VirtualBox / QEMU）里挂载启动。
+
+传统 BIOS 引导；UEFI 原生引导在路线图里。
 
 ## 目录
 
@@ -35,14 +44,11 @@ build.sh 一键构建
 
 ## 构建
 
-需要 rustc nightly、nasm、python3、qemu（可选）。
+需要 rustc nightly、nasm、python3、qemu（可选）。首次构建若缺 `kernel/src/font.rs`，会自动调 `tools/genfont64.py` 从系统字体生成字形表（约 640 KB，需文泉驿与 DejaVu 字体），随后与 `kernel/src/font_tail.rs` 拼成完整字库模块。
 
 ```bash
 bash build.sh
-python3 tools/run64.py build/out/wfos-x64.iso shot.png 10
 ```
-
-字形表 `kernel/src/font.rs` 由 `tools/genfont64.py` 从系统字体生成（约 640 KB），不纳入版本库。
 
 ## 许可
 

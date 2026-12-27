@@ -1,5 +1,7 @@
-build/
 target/
-**/target/
-*.o
-*.code
+build/out/*.bin
+build/out/*.code
+build/out/*.wfx
+build/out/*.img
+build/out/*.iso
+kernel/src/font.rs
