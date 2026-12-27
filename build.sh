@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# wfOS x64 构建脚本 —— 版权所有 (c) 2026 WenFan_wfcc
+set -e
+cd "$(dirname "$0")"
+export PATH="$HOME/.cargo/bin:$PATH"
+ROOT="$PWD"
+TARGET="$ROOT/targets/x86_64-wfos.json"
+OUT="$ROOT/build/out"
+mkdir -p "$OUT"
+
+TOOLBIN=$(ls -d "$HOME"/.rustup/toolchains/nightly-*/lib/rustlib/x86_64-unknown-linux-gnu/bin | head -1)
+OBJCOPY="$TOOLBIN/llvm-objcopy"
+[ -x "$OBJCOPY" ] || { echo "llvm-objcopy 未找到"; exit 1; }
+
+build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
+  local tj=${4:-$TARGET}
+  echo "== 构建 $1 ==" >&2
+  ( cd "$1" &&
+    RUSTFLAGS="-C link-arg=-T$ROOT/$2 -C link-arg=--gc-sections" \
+    cargo +nightly build -Zjson-target-spec -Z build-std=core \
+      -Z build-std-features=compiler-builtins-mem \
+      --release --target "$tj" -q ) || { echo "构建失败: $1" >&2; exit 1; }
+  find "$1/target" -path "*/release/*" -maxdepth 3 -name "$3" -type f | head -1
+}
+
+for c in hello pehost; do
+  elf=$(build_crate "user/$c" user/user.ld "$c"64 "$ROOT/targets/x86_64-wfos-user.json")
+  "$OBJCOPY" -O binary "$elf" "$OUT/$c.code"
+  python3 tools/mkwfx64.py "$elf" "$OUT/$c.code" "$OUT/$c.wfx" >&2
+  rm -f "$OUT/$c.code"
+done
+
+elf=$(build_crate kernel kernel/kernel.ld wfos-kernel64)
+"$OBJCOPY" -O binary "$elf" "$OUT/kernel.bin"
+echo "  -> kernel.bin ($(stat -c%s "$OUT/kernel.bin") 字节)" >&2
+
+nasm -f bin -o "$OUT/d64.bin" demo/demo64.asm
+nasm -f bin -o "$OUT/d32.bin" demo/demo32.asm
+python3 tools/mkpe.py 64 "$OUT/d64.bin" "$OUT/demo.exe" >&2
+python3 tools/mkpe.py 32 "$OUT/d32.bin" "$OUT/demo32.exe" >&2
+printf 'wfOS x64\nPE 兼容层演示：demo.exe 为 PE32+，demo32.exe 为 PE32\n' > "$OUT/readme-x64.txt"
+
+python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 128 \
+  "hello.wfx=$OUT/hello.wfx" "pehost.wfx=$OUT/pehost.wfx" \
+  "demo.exe=$OUT/demo.exe" "demo32.exe=$OUT/demo32.exe" \
+  "readme.txt=$OUT/readme-x64.txt"
+
+python3 tools/mkimg64.py
+echo "== 完成 ==" >&2
+ls -l "$OUT"/*.img "$OUT"/*.iso
