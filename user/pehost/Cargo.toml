@@ -1,0 +1,15 @@
+[package]
+name = "pehost64"
+version = "0.3.0"
+edition = "2021"
+
+[[bin]]
+name = "pehost64"
+path = "src/main.rs"
+
+[dependencies]
+libsys = { path = "../libsys" }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
