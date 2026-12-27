@@ -8,6 +8,11 @@ TARGET="$ROOT/targets/x86_64-wfos.json"
 OUT="$ROOT/build/out"
 mkdir -p "$OUT"
 
+if [ ! -f kernel/src/font.rs ]; then
+  echo "== 生成字形表 ==" >&2
+  python3 tools/genfont64.py kernel/src/font.rs kernel/src/font_tail.rs
+fi
+
 TOOLBIN=$(ls -d "$HOME"/.rustup/toolchains/nightly-*/lib/rustlib/x86_64-unknown-linux-gnu/bin | head -1)
 OBJCOPY="$TOOLBIN/llvm-objcopy"
 [ -x "$OBJCOPY" ] || { echo "llvm-objcopy 未找到"; exit 1; }
@@ -38,7 +43,7 @@ nasm -f bin -o "$OUT/d64.bin" demo/demo64.asm
 nasm -f bin -o "$OUT/d32.bin" demo/demo32.asm
 python3 tools/mkpe.py 64 "$OUT/d64.bin" "$OUT/demo.exe" >&2
 python3 tools/mkpe.py 32 "$OUT/d32.bin" "$OUT/demo32.exe" >&2
-printf 'wfOS x64\nPE 兼容层演示：demo.exe 为 PE32+，demo32.exe 为 PE32\n' > "$OUT/readme-x64.txt"
+printf 'wfOS x64\n兼容层演示：demo.exe 为 PE32+，demo32.exe 为 PE32，两者均真实运行\n' > "$OUT/readme-x64.txt"
 
 python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 128 \
   "hello.wfx=$OUT/hello.wfx" "pehost.wfx=$OUT/pehost.wfx" \
