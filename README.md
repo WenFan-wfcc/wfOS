@@ -2,15 +2,18 @@
 
 一个从引导扇区写到桌面的 64 位操作系统。自带文件系统、图形桌面和 Windows 程序兼容层。
 
-![wfOS x64 开始界面](https://aka.doubaocdn.com/s/lSiAwkArNW)
+![wfOS x64 桌面](https://aka.doubaocdn.com/s/JabFHtw7wh)
 
 ## 能做什么
 
 - **插盘即开**：镜像写入光盘或 U 盘，开机自启，几十秒进桌面；不安装、不分区、不改动原有系统
 - **自己的文件系统**：自研 WFS1，从超级块到目录项全部自己定义，读写在内核里完成
 - **能跑 Windows 程序**：自带兼容层，真实的 Win32 与 Win64 可执行文件可直接加载运行，导入表、重定位、系统调用逐项实现
-- **完整桌面**：图标可拖动、窗口可拖动、任务栏可拖动排序，鼠标点击即开
-- **开始界面**：整页应用页，应用以大幅瓦片呈现，点任意瓦片直接打开，点空白处返回桌面
+- **完整桌面**：浅色圆角窗口、三色灯、图标可拖动、窗口可拖动、任务栏可拖动排序；窗口绿框＝正在最前台，黄框＝正在使用但不在最前；图标拖到任务栏即生成快捷方式
+- **文凡 Office**：直接解析 DOCX（ZIP + XML）与 TXT，正文按段落与换行排版
+- **图片查看器**：内置 PNG 解码（DEFLATE 解压 + 逐行反滤波），按窗口自适应缩放
+- **字体引擎**：内置 TTF（cmap/glyf 简单与复合字形）与 OTF/CFF（Type2 指令、局部/全局子程序、flex、CID FDSelect）解析，另支持 TTC 字体集合；标题按矢量字体渲染
+- **3D**：自带 3D 渲染器，透视投影 + Z 缓冲 + 定向光，SSE2 批量顶点变换与双缓冲上屏，桌面内独立窗口渲染，双缓冲上屏，画面稳定不闪烁
 - **应用商店**：内置应用商店，扫描自研文件系统里的应用并列出，可直接运行
 - **自适应分辨率**：720p 到 4K 主流分辨率全部支持，界面按屏宽自动缩放
 - **中文原生**：四千余汉字字形内嵌在内核里，界面与控制台全中文
@@ -20,16 +23,28 @@
 
 ## 界面
 
-| 开始界面 | 桌面与应用商店 | 用户协议（首版） |
+| 用户协议（首版） | 开始菜单 | 文凡 Office |
 | --- | --- | --- |
-| ![](https://aka.doubaocdn.com/s/lSiAwkArNW) | ![](https://aka.doubaocdn.com/s/WaI9LgtnD9) | ![](https://aka.doubaocdn.com/s/ffm2Osx21N) |
+| ![](https://aka.doubaocdn.com/s/ynLs8l5inH) | ![](https://aka.doubaocdn.com/s/JabFHtw7wh) | ![](https://aka.doubaocdn.com/s/PJAkYzmy7Z) |
+
+3D 演示：透视立方体，Z 缓冲 + 定向光 + SSE2 顶点变换：
+
+![](https://aka.doubaocdn.com/s/J2XX2moaOw)
+
+云更新（云控）窗口，打开即自动拉取清单：
+
+![](https://aka.doubaocdn.com/s/lrjjQbUAaQ)
+
+绿色边框＝最前台正在使用，黄色边框＝正在使用但不在最前：
+
+![](https://aka.doubaocdn.com/s/UXjzKYhKiQ)
 
 ## 下载
 
 | 文件 | 说明 |
 | --- | --- |
-| [wfos-x64.iso](https://aka.doubaocdn.com/s/Xm1OnF99nD) | 启动镜像，1.5 MB |
-| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/xVF1pTEA2m) | 完整源码 |
+| [wfos-x64.iso](https://aka.doubaocdn.com/s/By13dtCuWV) | 启动镜像，1.5 MB |
+| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/e0fbIXOmjm) | 完整源码 |
 
 ## 运行
 
@@ -68,7 +83,7 @@ bash build.sh
 
 ## 许可与协议
 
-- 许可协议：[MIT-NC](LICENSE)：以 MIT 为基础，禁止任何商业使用，禁止 Anthropic 的所有使用（含 Claude 全系列）
+- 许可协议：[MIT + Anthropic 限制](LICENSE)：以 MIT 为基础，允许商业使用，仅禁止 Anthropic 的所有使用（含 Claude 全系列、API 与代理、训练与评测）
 - 用户协议：[EULA v1](EULA.md)：当前为非正式版，可能存在隐性缺陷，正式版发布后修订
 - 协议全文历史：[wfOS-EULA](https://github.com/WenFan-wfcc/wfOS-EULA)
 
@@ -77,3 +92,34 @@ bash build.sh
 ---
 
 本系统采用 Rust 语言全量编写，原生支持。
+
+## 云端更新（云控）
+
+桌面新增「云更新」应用，打开即自动向云端拉取清单并比对版本；清单为纯文本，内核侧只用 HTTP（无 TLS），因此需要一个 80 端口可直连的地址。
+
+清单格式（`update.txt`）：
+
+```
+ver=1.2.0
+notes=更新条目一|更新条目二|更新条目三
+banner=云端推送的一句话
+3d=1
+```
+
+- `ver` 与内置版本不同即显示「发现新版本」
+- `notes` 用 `|` 分隔，逐条显示在窗口内
+- `banner` 显示在按钮上方，可用于下发公告
+- `3d=0` 可远程隐藏 3D 演示入口（远端开关）
+
+默认地址：`http://xiazai.mcwfcc.win/wfos/update.txt`，可在内存盘放入 `cloud.cfg`（`host=` / `port=` / `path=`）覆盖。
+
+## 网卡适配
+
+- Intel e1000（QEMU / VMware / VirtualBox 常见）
+- Realtek RTL8139 及同族 8136 / 8167 / 8168 / 8169 / 8111 / 8100（PIO）
+
+两者均已在 QEMU 下实测 DHCP 获取地址成功，并完成 DNS → TCP → HTTP 的完整链路验证。
+
+## 3D
+
+内置 `g3d` 渲染器：透视投影立方体、16 位 Z 缓冲、逐面定向光、SSE2 四顶点批量变换与双缓冲，桌面「3D 演示」窗口为静态定帧渲染（避免与窗口重绘交错）。
