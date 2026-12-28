@@ -13,7 +13,7 @@
 - **文凡 Office**：直接解析 DOCX（ZIP + XML）与 TXT，正文按段落与换行排版
 - **图片查看器**：内置 PNG 解码（DEFLATE 解压 + 逐行反滤波），按窗口自适应缩放
 - **字体引擎**：内置 TTF（cmap/glyf 简单与复合字形）与 OTF/CFF（Type2 指令、局部/全局子程序、flex、CID FDSelect）解析，另支持 TTC 字体集合；标题按矢量字体渲染
-- **3D**：自带 3D 渲染器，透视投影 + Z 缓冲 + 定向光，SSE2 批量顶点变换与双缓冲上屏，桌面内独立窗口渲染，双缓冲上屏，画面稳定不闪烁
+- **3D**：自带 3D 渲染器，透视投影 + Z 缓冲 + 定向光，SSE2 批量顶点变换与双缓冲上屏，桌面内独立窗口渲染，画面稳定不闪烁
 - **应用商店**：内置应用商店，扫描自研文件系统里的应用并列出，可直接运行
 - **自适应分辨率**：720p 到 4K 主流分辨率全部支持，界面按屏宽自动缩放
 - **中文原生**：四千余汉字字形内嵌在内核里，界面与控制台全中文
@@ -43,8 +43,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| [wfos-x64.iso](https://aka.doubaocdn.com/s/By13dtCuWV) | 启动镜像，1.5 MB |
-| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/e0fbIXOmjm) | 完整源码 |
+| [wfos-x64.iso](https://aka.doubaocdn.com/s/EOdqX3jV0B) | 启动镜像，1.5 MB |
+| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/uIW4HjknOY) | 完整源码 |
 
 ## 运行
 
