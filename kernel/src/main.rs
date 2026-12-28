@@ -6,7 +6,9 @@ mod console;
 mod desktop;
 mod font;
 mod mm;
+mod net;
 mod wfs;
+mod wfo;
 
 use core::panic::PanicInfo;
 
@@ -68,6 +70,9 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         console::puts("\n");
     });
     console::puts("\n");
+
+    unsafe { net::init() };
+    arch::serial_putc(b'n');
 
     run("hello.wfx");
     run("pehost.wfx");
