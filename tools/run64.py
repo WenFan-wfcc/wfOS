@@ -14,6 +14,7 @@ def run(iso, png, seconds=8.0, mem=256, extra=None):
             os.remove(p)
     cmd = ['qemu-system-x86_64', '-m', str(mem), '-vga', 'std', '-boot', 'd',
            '-cdrom', iso, '-display', 'none', '-no-reboot',
+           '-nic', 'user,model=e1000',
            '-serial', 'file:' + LOG, '-monitor', 'unix:%s,server=on,wait=off' % MON]
     if extra:
         cmd += extra
