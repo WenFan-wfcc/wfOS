@@ -1,4 +1,4 @@
-; wfOS x64 stage2：VBE 取线性帧缓冲 → 载内核/内存盘 → 4GB 恒等映射 → 长模式
+; wfOS x64 stage2：VBE 取最高分辨率线性帧缓冲 → 载内核/内存盘 → 4GB 恒等映射 → 长模式
 ; 版权所有 (c) 2026 WenFan_wfcc
 ; 内存布局：BOOTINFO=0x5000  DAP=0x8F00  VBE控制器=0x9000  模式信息=0x9200
 ;           内核=0x10000  页表=0x80000  内存盘=0x200000
@@ -118,6 +118,7 @@ a20_on:
     out 0x92, al
     ret
 
+; 遍历 VBE 模式表：取 32bpp、支持线性帧缓冲、宽≤3840 高≤2160 中面积最大的那一个
 vbe_init:
     mov dword [CTRLINFO], 0x32454256
     mov ax, 0x4F00
@@ -129,7 +130,7 @@ vbe_init:
     mov ax, [CTRLINFO+0x10]
     mov fs, ax
     mov bx, si
-    mov word [best], 0
+    mov dword [bestarea], 0
 .scan:
     mov cx, [fs:bx]
     cmp cx, 0xFFFF
@@ -149,35 +150,20 @@ vbe_init:
     jz .scan
     cmp byte [MODINFO+0x19], 32
     jne .scan
-    mov ax, [MODINFO+0x12]
-    mov dx, [MODINFO+0x14]
-    mov si, 1
-    cmp ax, 1024
-    jne .s800
-    cmp dx, 768
-    jne .scan
-    mov si, 3
-    jmp .take
-.s800:
-    cmp ax, 800
-    jne .s640
-    cmp dx, 600
-    jne .scan
-    mov si, 2
-    jmp .take
-.s640:
-    cmp ax, 640
-    jne .scan
-    cmp dx, 480
-    jne .scan
-.take:
-    cmp si, [best]
+    movzx eax, word [MODINFO+0x12]
+    movzx edx, word [MODINFO+0x14]
+    cmp eax, 3840
+    ja .scan
+    cmp edx, 2160
+    ja .scan
+    imul eax, edx
+    cmp eax, [bestarea]
     jbe .scan
-    mov [best], si
+    mov [bestarea], eax
     mov [bestmode], cx
     jmp .scan
 .pick:
-    cmp word [best], 0
+    cmp dword [bestarea], 0
     je .fail
     mov ax, 0x4F01
     mov cx, [bestmode]
@@ -214,6 +200,10 @@ vbe_init:
     mov si, msg_x
     call puts
     mov eax, [BOOTINFO+8]
+    call puthex32
+    mov si, msg_mul2
+    call puts
+    mov eax, [BOOTINFO+12]
     call puthex32
     mov si, msg_crlf
     call puts
@@ -442,6 +432,7 @@ ksect: dw 0
 rlba: dd 0
 rsect: dw 0
 best: dw 0
+bestarea: dd 0
 bestmode: dw 0
 cur_lba: dd 0
 cur_dest: dd 0
@@ -455,6 +446,7 @@ hexd: db '0123456789ABCDEF'
 msg_boot: db 'wfOS x64 bootloader (c) 2026 WenFan_wfcc', 13, 10, 0
 msg_vbe: db 'vbe fb=', 0
 msg_mul: db ' pitch=', 0
+msg_mul2: db 'x', 0
 msg_x: db ' res=', 0
 msg_crlf: db 13, 10, 0
 msg_novbe: db 'no linear framebuffer', 13, 10, 0
