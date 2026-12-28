@@ -79,11 +79,11 @@ pub static mut TSS: Tss = Tss {
 
 static mut IDT: [[u8; 16]; 256] = [[0; 16]; 256];
 
-pub const KSTACK_TOP: u64 = 0x5F000;
-pub const IRQ_STACK_TOP: u64 = 0x4F000;
-pub const ENTRY_STACK_TOP: u64 = 0x4D000;
-pub const COMPAT_STACK_TOP: u64 = 0x4B000;
-pub const KSTACK_BASE: u64 = 0x5D000;
+pub const KSTACK_TOP: u64 = 0x6C000;
+pub const IRQ_STACK_TOP: u64 = 0x76000;
+pub const ENTRY_STACK_TOP: u64 = 0x72000;
+pub const COMPAT_STACK_TOP: u64 = 0x7A000;
+pub const KSTACK_BASE: u64 = 0x68000;
 
 extern "C" {
     fn isr_timer_stub();
@@ -133,7 +133,6 @@ pub unsafe fn init() {
     let ip = DescrPtr { limit: 256 * 16 - 1, base: &raw const IDT as u64 };
     asm!("lidt [{}]", in(reg) &ip, options(nostack));
 
-    // PIC 重映射到 0x20/0x28
     outb(0x20, 0x11);
     outb(0xA0, 0x11);
     outb(0x21, 0x20);
@@ -145,11 +144,9 @@ pub unsafe fn init() {
     outb(0x21, 0xFC);
     outb(0xA1, 0xFF);
 
-    // 启用 SSE（x86-64 ABI 必需）
     asm!("mov rax, cr0", "and rax, -13", "or rax, 2", "mov cr0, rax", out("rax") _);
     asm!("mov rax, cr4", "or rax, 0x600", "mov cr4, rax", out("rax") _);
 
-    // PIT 100Hz
     let div: u16 = (1193182u32 / 100) as u16;
     outb(0x43, 0x36);
     outb(0x40, (div & 0xFF) as u8);

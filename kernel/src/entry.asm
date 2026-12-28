@@ -14,7 +14,7 @@ _start:
     mov rax, cr4
     or rax, 0x600
     mov cr4, rax
-    mov rsp, 0x5F000
+    mov rsp, 0x6C000
     xor rbp, rbp
     mov rdi, offset __bss_start
     mov rcx, offset __bss_end
