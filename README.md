@@ -4,6 +4,15 @@
 
 ![wfOS x64 桌面](https://aka.doubaocdn.com/s/xbvc32tnQ8)
 
+## 下载
+
+| 文件 | 说明 | 直链 |
+| --- | --- | --- |
+| wfos-x64.iso | 可启动镜像（1.5 MB） | https://aka.doubaocdn.com/s/r76NrOhQOg |
+| wfOS-x64-src.tar.gz | 源码包（含构建脚本） | https://aka.doubaocdn.com/s/jMJIKBA801 |
+
+（也可直接 clone 本仓库后 `bash build.sh` 自行构建。）
+
 ## 能做什么
 
 - **插盘即开**：镜像写入光盘或 U 盘，开机自启，几十秒进桌面；不安装、不分区、不改动原有系统
