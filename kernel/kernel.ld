@@ -9,6 +9,7 @@ SECTIONS
   }
   .rodata : ALIGN(16) { *(.rodata .rodata.*) }
   .data : ALIGN(16) { *(.data .data.*) }
+  . = 0x200000;
   .bss : ALIGN(16) {
     __bss_start = .;
     *(.bss .bss.*)
@@ -18,5 +19,8 @@ SECTIONS
   }
   . = ALIGN(4096);
   __kernel_end = .;
+  .bigbss 0xE00000 (NOLOAD) : {
+    *(.bigbss)
+  }
   /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.llvm*) }
 }

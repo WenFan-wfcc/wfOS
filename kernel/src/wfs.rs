@@ -29,11 +29,11 @@ impl Wfs {
         self.u32(16) as usize * BS
     }
 
-    fn inode(&self, ino: u32) -> (u16, u32, [u32; 12]) {
+    fn inode(&self, ino: u32) -> (u16, u32, [u32; 30]) {
         let o = self.inode_table() + (ino as usize - 1) * INODE_SZ;
         let typ = self.u16(o);
         let size = self.u32(o + 4);
-        let mut blks = [0u32; 12];
+        let mut blks = [0u32; 30];
         for (i, b) in blks.iter_mut().enumerate() {
             *b = self.u32(o + 8 + i * 4);
         }
@@ -64,6 +64,9 @@ impl Wfs {
         let mut done = 0usize;
         while done < size {
             let b = done / BS;
+            if b >= blks.len() {
+                break;
+            }
             let src = (blks[b] as usize) * BS + (done % BS);
             let n = (BS - (done % BS)).min(size - done);
             unsafe {
