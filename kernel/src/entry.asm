@@ -1,5 +1,7 @@
 .section .text.entry, "ax"
 .global _start
+.extern __bss_start
+.extern __bss_end
 .extern kmain
 .extern sys_dispatch
 _start:
@@ -14,6 +16,13 @@ _start:
     mov cr4, rax
     mov rsp, 0x5F000
     xor rbp, rbp
+    mov rdi, offset __bss_start
+    mov rcx, offset __bss_end
+    sub rcx, rdi
+    shr rcx, 3
+    xor rax, rax
+    rep stosq
+    xor rdi, rdi
     mov rdi, 0x5000
     call kmain
 1:  cli
