@@ -2,14 +2,15 @@
 
 一个从引导扇区写到桌面的 64 位操作系统。自带文件系统、图形桌面和 Windows 程序兼容层。
 
-![wfOS x64 桌面](https://aka.doubaocdn.com/s/AanwvA4n5l)
+![wfOS x64 开始界面](https://aka.doubaocdn.com/s/lSiAwkArNW)
 
 ## 能做什么
 
 - **插盘即开**：镜像写入光盘或 U 盘，开机自启，几十秒进桌面；不安装、不分区、不改动原有系统
 - **自己的文件系统**：自研 WFS1，从超级块到目录项全部自己定义，读写在内核里完成
 - **能跑 Windows 程序**：自带兼容层，真实的 Win32 与 Win64 可执行文件可直接加载运行，导入表、重定位、系统调用逐项实现
-- **完整桌面**：图标可拖动、窗口可拖动、任务栏可拖动排序，鼠标点击即开，开始界面为整页应用页
+- **完整桌面**：图标可拖动、窗口可拖动、任务栏可拖动排序，鼠标点击即开
+- **开始界面**：整页应用页，应用以大幅瓦片呈现，点任意瓦片直接打开，点空白处返回桌面
 - **应用商店**：内置应用商店，扫描自研文件系统里的应用并列出，可直接运行
 - **自适应分辨率**：720p 到 4K 主流分辨率全部支持，界面按屏宽自动缩放
 - **中文原生**：四千余汉字字形内嵌在内核里，界面与控制台全中文
@@ -19,20 +20,16 @@
 
 ## 界面
 
-| 用户协议（首版） | 桌面 | 应用商店 |
+| 开始界面 | 桌面与应用商店 | 用户协议（首版） |
 | --- | --- | --- |
-| ![](https://aka.doubaocdn.com/s/ffm2Osx21N) | ![](https://aka.doubaocdn.com/s/hhdIRXysMh) | ![](https://aka.doubaocdn.com/s/E0XRPwA2bT) |
-
-拖动图标、拖动窗口、拖动任务栏按钮实时生效：
-
-![](https://aka.doubaocdn.com/s/qVAKmxRsMf)
+| ![](https://aka.doubaocdn.com/s/lSiAwkArNW) | ![](https://aka.doubaocdn.com/s/WaI9LgtnD9) | ![](https://aka.doubaocdn.com/s/ffm2Osx21N) |
 
 ## 下载
 
 | 文件 | 说明 |
 | --- | --- |
-| [wfos-x64.iso](https://aka.doubaocdn.com/s/MTy3zNqD6n) | 启动镜像，1.5 MB |
-| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/9zv7VX5v8i) | 完整源码 |
+| [wfos-x64.iso](https://aka.doubaocdn.com/s/Xm1OnF99nD) | 启动镜像，1.5 MB |
+| [wfOS-x64-src.tar.gz](https://aka.doubaocdn.com/s/xVF1pTEA2m) | 完整源码 |
 
 ## 运行
 
