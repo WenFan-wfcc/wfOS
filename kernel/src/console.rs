@@ -54,7 +54,7 @@ pub fn init(fb: *mut u32, w: u32, h: u32, pitch: u32) {
     unsafe {
         let c = &mut *(&raw mut CON);
         c.fb = fb;
-        c.pitch = pitch;
+        c.pitch = pitch / 4;
         c.w = w;
         c.h = h;
         c.cols = w / CW;
