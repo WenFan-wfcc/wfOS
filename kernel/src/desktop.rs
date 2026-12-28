@@ -1,4 +1,4 @@
-// wfOS x64 内核 · 桌面（可交互：光标 / 开始菜单 / 可拖动任务栏 / 窗口 / 应用商店）
+// wfOS x64 内核 · 桌面（可交互：光标 / 开始界面 / 可拖动任务栏 / 窗口 / 应用商店）
 // 版权所有 (c) 2026 WenFan_wfcc，保留一切权利。
 use crate::font;
 use crate::wfo;
@@ -101,7 +101,7 @@ const RED: u32 = 0x00C0_4A44;
 const LINE: u32 = 0x0033_4A60;
 const HOT: u32 = 0x0027_4356;
 
-const KIND_NAMES: [&str; 5] = ["关于 wfOS", "任务管理器", "回收站", "WFO 浏览器", "应用商店"];
+const KIND_NAMES: [&str; 5] = ["关于 wfOS", "任务管理器", "回收站", "WFO浏览器", "应用商店"];
 
 struct St {
     mx: i32,
@@ -250,15 +250,14 @@ fn lerp(a: u32, b: u32, t: u32) -> u32 {
 
 fn chess(g: &Screen, x: i32, y: i32, w: i32, c: u32) {
     let u = (w / 8).max(2);
-    g.rect(x + u, y, u, u, c);
-    g.rect(x + 3 * u, y, u, u, c);
-    g.rect(x + 5 * u, y, 2 * u, u, c);
+    g.rect(x + u / 2, y, 2 * u, u, c);
+    g.rect(x + 3 * u, y, 2 * u, u, c);
+    g.rect(x + 5 * u + u / 2, y, 2 * u, u, c);
     g.rect(x + u, y + u, 6 * u, u, c);
     g.rect(x + 2 * u, y + 2 * u, 4 * u, u, c);
-    g.rect(x + 3 * u, y + 3 * u, 2 * u, 2 * u, c);
-    g.rect(x + 2 * u, y + 5 * u, 4 * u, u, c);
-    g.rect(x + u, y + 6 * u, 6 * u, u, c);
-    g.rect(x, y + 7 * u, 8 * u, u, c);
+    g.rect(x + u, y + 3 * u, 6 * u, u, c);
+    g.rect(x, y + 4 * u, 8 * u, u, c);
+    g.rect(x, y + 5 * u, 8 * u, u / 2 + 1, c);
 }
 
 fn num(g: &Screen, x: i32, y: i32, mut v: u64, c: u32) {
@@ -305,10 +304,6 @@ fn btn_x(i: i32) -> i32 {
     118 + i * 128
 }
 
-fn start_h() -> i32 {
-    328
-}
-
 fn draw_desktop(g: &Screen, uw: i32, uh: i32) {
     let mut y = 0;
     while y < uh {
@@ -328,8 +323,56 @@ fn draw_desktop(g: &Screen, uw: i32, uh: i32) {
     }
 }
 
+fn glyph(g: &Screen, i: usize, x: i32, y: i32) {
+    if i == 1 {
+        chess(g, x + 26, y + 10, 32, GOLD);
+    } else if i == 4 {
+        g.rect(x + 16, y + 10, 52, 40, 0x0011_2637);
+        g.frame(x + 16, y + 10, 52, 40, ACC);
+        g.rect(x + 18, y + 12, 48, 36, 0x0016_3248);
+        g.rect(x + 39, y + 12, 3, 36, ACC);
+        g.rect(x + 24, y + 12, 2, 36, 0x0036_6E86);
+        g.rect(x + 56, y + 12, 2, 36, 0x0036_6E86);
+        g.rect(x + 18, y + 28, 48, 3, ACC);
+    } else if i == 5 {
+        g.rect(x + 22, y + 12, 40, 36, 0x0012_2A3E);
+        g.frame(x + 22, y + 12, 40, 36, GOLD);
+        g.rect(x + 28, y + 20, 28, 2, GOLD);
+        g.rect(x + 28, y + 27, 20, 2, GOLD);
+        g.rect(x + 28, y + 34, 24, 2, GOLD);
+    } else if i == 0 {
+        g.rect(x + 16, y + 10, 52, 34, 0x0012_2A3E);
+        g.frame(x + 16, y + 10, 52, 34, ACC);
+        g.rect(x + 20, y + 14, 44, 26, 0x0016_3248);
+        g.rect(x + 38, y + 44, 8, 6, DIM);
+        g.rect(x + 28, y + 50, 28, 3, DIM);
+    } else if i == 2 {
+        g.rect(x + 20, y + 10, 44, 36, 0x0012_2A3E);
+        g.frame(x + 20, y + 10, 44, 36, ACC);
+        g.rect(x + 26, y + 18, 32, 3, ACC);
+        g.rect(x + 30, y + 26, 24, 3, DIM);
+        g.rect(x + 26, y + 34, 32, 3, ACC);
+    } else if i == 6 {
+        g.rect(x + 34, y + 10, 16, 6, GOLD);
+        g.rect(x + 34, y + 50, 16, 6, GOLD);
+        g.rect(x + 16, y + 26, 6, 16, GOLD);
+        g.rect(x + 62, y + 26, 6, 16, GOLD);
+        g.rect(x + 25, y + 17, 34, 32, 0x0012_2A3E);
+        g.frame(x + 25, y + 17, 34, 32, GOLD);
+        g.rect(x + 36, y + 28, 12, 10, 0x000D_1725);
+        g.frame(x + 36, y + 28, 12, 10, GOLD);
+    } else {
+        g.rect(x + 24, y + 14, 36, 6, DIM);
+        g.rect(x + 20, y + 20, 44, 30, 0x0012_2A3E);
+        g.frame(x + 20, y + 20, 44, 30, DIM);
+        g.rect(x + 28, y + 28, 4, 16, LINE);
+        g.rect(x + 38, y + 28, 4, 16, LINE);
+        g.rect(x + 48, y + 28, 4, 16, LINE);
+    }
+}
+
 fn draw_icons(g: &Screen, st: &St) {
-    let names = ["我的电脑", "开始界面", "任务管理器", "回收站", "WFO 浏览器", "应用商店"];
+    let names = ["我的电脑", "开始界面", "任务管理器", "回收站", "WFO浏览器", "应用商店"];
     let mut i = 0;
     while i < 6 {
         let x = st.ix[i as usize];
@@ -339,38 +382,7 @@ fn draw_icons(g: &Screen, st: &St) {
             g.rect(x, y, 84, 74, HOT);
             g.frame(x, y, 84, 74, ACC);
         }
-        if i == 1 {
-            chess(g, x + 26, y + 10, 32, GOLD);
-        } else if i == 4 {
-            g.rect(x + 18, y + 14, 48, 34, 0x0012_2A3E);
-            g.frame(x + 18, y + 14, 48, 34, ACC);
-            g.rect(x + 22, y + 18, 40, 26, 0x0016_3248);
-        } else if i == 5 {
-            g.rect(x + 22, y + 12, 40, 36, 0x0012_2A3E);
-            g.frame(x + 22, y + 12, 40, 36, GOLD);
-            g.rect(x + 28, y + 20, 28, 2, GOLD);
-            g.rect(x + 28, y + 27, 20, 2, GOLD);
-            g.rect(x + 28, y + 34, 24, 2, GOLD);
-        } else if i == 0 {
-            g.rect(x + 16, y + 10, 52, 34, 0x0012_2A3E);
-            g.frame(x + 16, y + 10, 52, 34, ACC);
-            g.rect(x + 20, y + 14, 44, 26, 0x0016_3248);
-            g.rect(x + 38, y + 44, 8, 6, DIM);
-            g.rect(x + 28, y + 50, 28, 3, DIM);
-        } else if i == 2 {
-            g.rect(x + 20, y + 10, 44, 36, 0x0012_2A3E);
-            g.frame(x + 20, y + 10, 44, 36, ACC);
-            g.rect(x + 26, y + 18, 32, 3, ACC);
-            g.rect(x + 30, y + 26, 24, 3, DIM);
-            g.rect(x + 26, y + 34, 32, 3, ACC);
-        } else {
-            g.rect(x + 24, y + 14, 36, 6, DIM);
-            g.rect(x + 20, y + 20, 44, 30, 0x0012_2A3E);
-            g.frame(x + 20, y + 20, 44, 30, DIM);
-            g.rect(x + 28, y + 28, 4, 16, LINE);
-            g.rect(x + 38, y + 28, 4, 16, LINE);
-            g.rect(x + 48, y + 28, 4, 16, LINE);
-        }
+        glyph(g, i, x, y);
         let nw = g.text_width(names[i]);
         g.text(x + (84 - nw) / 2, y + 52, names[i], FG);
         i += 1;
@@ -592,32 +604,47 @@ fn draw_taskbar(g: &Screen, uw: i32, uh: i32, st: &St) {
     g.text(uw - cw - 12, ty + 14, "wfOS x64", ACC);
 }
 
-fn draw_start(g: &Screen, uh: i32, st: &St) {
-    let items = ["我的电脑", "任务管理器", "回收站", "WFO 浏览器", "应用商店", "设置", "关于 wfOS"];
-    let kinds: [i32; 7] = [0, 1, 2, 3, 4, -1, 0];
-    let w = 300;
-    let h = start_h();
-    let x = 8;
-    let y = taskbar_y(uh) - h - 6;
-    g.rect(x + 6, y + 6, w, h, 0x0007_0E18);
-    g.rect(x, y, w, h, 0x0015_2233);
-    g.frame(x, y, w, h, GOLD);
-    g.rect(x + 1, y + 1, 44, h - 2, 0x0012_2A3E);
-    chess(g, x + 8, y + 10, 28, GOLD);
-    g.text(x + 10, y + h - 76, "wfOS", GOLD);
+fn tile_pos(i: i32, uw: i32) -> (i32, i32, i32, i32) {
+    let tw = 210;
+    let th = 140;
+    let gap = 30;
+    let x0 = (uw - (4 * tw + 3 * gap)) / 2;
+    let col = i % 4;
+    let row = i / 4;
+    (x0 + col * (tw + gap), 168 + row * (th + gap), tw, th)
+}
+
+fn draw_start_page(g: &Screen, uw: i32, uh: i32, st: &St) {
+    g.rect(0, 0, uw, uh, 0x000A_1219);
+    let mut y = 0;
+    while y < uh {
+        let t = y as u32 * 255 / uh as u32;
+        g.rect(0, y, uw, 1, lerp(0x0010_1B26, 0x0018_2A38, t));
+        y += 1;
+    }
+    chess(g, 48, 40, 30, GOLD);
+    g.text(92, 44, "wfOS 开始界面", FG);
+    g.text(92, 64, "全部应用", DIM);
+    let items = ["我的电脑", "任务管理器", "回收站", "WFO浏览器", "应用商店", "设置", "关于 wfOS"];
+    let caps = ["系统信息", "进程与运行", "已删除的文件", "自研内核", "应用上架", "偏好设定", "版本与协议"];
     let mut i = 0;
-    while i < items.len() {
-        let iy = y + 10 + i as i32 * 36;
-        let hov = hit(x + 50, iy, w - 60, 32, st.mx, st.my);
-        if hov {
-            g.rect(x + 50, iy, w - 60, 32, HOT);
-        }
-        g.rect(x + 58, iy + 9, 4, 14, if hov { GOLD } else { LINE });
-        g.text(x + 72, iy + 8, items[i], FG);
-        let _ = kinds[i];
+    while i < 7 {
+        let (x, y, tw, th) = tile_pos(i as i32, uw);
+        let hov = hit(x, y, tw, th, st.mx, st.my);
+        g.rect(x + 4, y + 4, tw, th, 0x0006_0C12);
+        g.rect(x, y, tw, th, if hov { 0x001C_3346 } else { 0x0014_2434 });
+        g.frame(x, y, tw, th, if hov { ACC } else { LINE });
+        let gids = [0, 2, 3, 4, 5, 6, 0];
+        glyph(g, gids[i as usize], x + (tw - 84) / 2, y + 26);
+        let nw = g.text_width(items[i]);
+        g.text(x + (tw - nw) / 2, y + 96, items[i], FG);
+        let cw = g.text_width(caps[i]);
+        g.text(x + (tw - cw) / 2, y + 116, caps[i], DIM);
         i += 1;
     }
-    g.text(x + 50, y + h - 24, "点击图标或这里都能打开", DIM);
+    let hint = "点击空白处返回桌面　·　点任意应用直接打开";
+    let hw = g.text_width(hint);
+    g.text((uw - hw) / 2, uh - 92, hint, DIM);
 }
 
 fn draw_cursor(g: &Screen, mx: i32, my: i32) {
@@ -727,26 +754,21 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         return;
     }
     if st.start {
-        let h = start_h();
-        let sx = 8;
-        let sy = ty - h - 6;
         let kinds: [i32; 7] = [0, 1, 2, 3, 4, -1, 0];
-        if hit(sx, sy, 300, h, mx, my) {
-            let mut i = 0;
-            while i < 7 {
-                let iy = sy + 10 + i as i32 * 36;
-                if hit(sx + 50, iy, 240, 32, mx, my) {
-                    if kinds[i] >= 0 {
-                        open_win(uw, uh, st, kinds[i] as usize);
-                    }
-                    st.start = false;
-                    return;
+        let mut i = 0;
+        while i < 7 {
+            let (x, y, tw, th) = tile_pos(i as i32, uw);
+            if hit(x, y, tw, th, mx, my) {
+                if kinds[i] >= 0 {
+                    open_win(uw, uh, st, kinds[i] as usize);
                 }
-                i += 1;
+                st.start = false;
+                return;
             }
-            return;
+            i += 1;
         }
         st.start = false;
+        return;
     }
     let mut i = 0;
     while i < 6 {
@@ -862,7 +884,9 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
         k += 1;
     }
     if st.start {
-        draw_start(g, uh, st);
+        draw_start_page(g, uw, uh, st);
+        draw_cursor(g, st.mx, st.my);
+        return;
     }
     draw_cursor(g, st.mx, st.my);
 }
