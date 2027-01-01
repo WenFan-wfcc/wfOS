@@ -1,7 +1,3 @@
 target/
-build/out/*.bin
-build/out/*.code
-build/out/*.wfx
-build/out/*.img
-build/out/*.iso
+build/out/
 kernel/src/font.rs
