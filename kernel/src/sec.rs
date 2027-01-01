@@ -35,7 +35,7 @@ pub fn selftest() {
     let mut pass = 0u32;
     let mut fail = 0u32;
 
-    let k = walk(0x10000, 2);
+    let k = walk(0x100000, 2);
     let dok = k & 1 != 0 && k & 4 == 0;
     slog("[sec] 内核映射 U=0 ");
     slog(if dok { "PASS\n" } else { "FAIL\n" });

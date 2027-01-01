@@ -677,8 +677,9 @@ pub fn ready() -> bool {
 }
 
 pub fn hosts(name: &str) -> Option<[u8; 4]> {
-    const T: [(&str, [u8; 4]); 2] = [
+    const T: [(&str, [u8; 4]); 3] = [
         ("xiazai.mcwfcc.win", [104, 21, 55, 31]),
+        ("os.mcwfcc.win", [104, 21, 55, 31]),
         ("mcwfcc.win", [104, 21, 55, 31]),
     ];
     let mut i = 0;

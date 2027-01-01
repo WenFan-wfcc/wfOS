@@ -224,6 +224,7 @@ pub fn fetch_plain(p: &str, out: &mut [u8]) -> usize {
 
 pub fn fetch_at(h: &str, port0: u16, p: &str, out: &mut [u8]) -> usize {
     if !net::ready() {
+        crate::console::puts("[fetch_at] net not ready\n");
         return 0;
     }
     let ip = match parse_ip(h) {
@@ -232,7 +233,7 @@ pub fn fetch_at(h: &str, port0: u16, p: &str, out: &mut [u8]) -> usize {
             Some(v) => v,
             None => match net::dns_a(h) {
                 Some(v) => v,
-                None => return 0,
+                None => { crate::console::puts("[fetch_at] dns fail\n"); return 0; }
             },
         },
     };
@@ -245,6 +246,9 @@ pub fn fetch_at(h: &str, port0: u16, p: &str, out: &mut [u8]) -> usize {
         n = net::http_get(h, ip, port0, p, raw);
     }
     if n < 12 {
+        crate::console::puts("[fetch_at] raw short=");
+        crate::desktop::slogu(n as u64);
+        crate::console::puts("\n");
         return 0;
     }
     let mut body_at = 0usize;
@@ -257,8 +261,14 @@ pub fn fetch_at(h: &str, port0: u16, p: &str, out: &mut [u8]) -> usize {
         k += 1;
     }
     if body_at == 0 {
+        crate::console::puts("[fetch_at] no header end\n");
         return 0;
     }
+    crate::console::puts("[fetch_at] raw=");
+    crate::desktop::slogu(n as u64);
+    crate::console::puts(" body=");
+    crate::desktop::slogu((n - body_at) as u64);
+    crate::console::puts("\n");
     let body = &raw[body_at..n];
     let m = body.len().min(out.len());
     out[..m].copy_from_slice(&body[..m]);

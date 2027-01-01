@@ -41,6 +41,24 @@ unsafe fn alloc_page() -> u64 {
     p
 }
 
+/// 从物理页池一次性取一段连续的、4K 对齐的零页，供桌面帧缓冲等大块内存使用。
+/// 返回 0 表示内存不足；已取出的页不回收（系统无页回收，和现有分配语义一致）。
+pub unsafe fn alloc_contig(bytes: usize) -> *mut u8 {
+    if bytes == 0 {
+        return core::ptr::null_mut();
+    }
+    let pages = (bytes + 0xFFF) / 0x1000;
+    let first = NEXT_PHYS;
+    let mut i = 0usize;
+    while i < pages {
+        if alloc_page() == 0 {
+            return core::ptr::null_mut();
+        }
+        i += 1;
+    }
+    first as *mut u8
+}
+
 unsafe fn cr3() -> u64 {
     let v: u64;
     asm!("mov {}, cr3", out(reg) v, options(nomem, nostack));

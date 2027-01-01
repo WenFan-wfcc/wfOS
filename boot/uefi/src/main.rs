@@ -277,7 +277,8 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
                 let mw = (*inf).w;
                 let mh = (*inf).h;
                 let mf = (*inf).fmt;
-                if mw <= 1920 && mh <= 1080 && (mf == 0 || mf == 1) && mw * mh > bestpx && mw >= 1024 {
+                // 选固件提供的最大的 32bpp 线性模式，最高支持 3840x2160（4K）。
+                if mw <= 3840 && mh <= 2160 && (mf == 0 || mf == 1) && mw * mh > bestpx && mw >= 1024 {
                     bestpx = mw * mh;
                     best = mi;
                 }
@@ -311,31 +312,33 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
 
         let mut nm = [0u16; 64];
         wstr("\\kernel.bin", &mut nm);
-        let kn = load_file(root, &nm, 0x10000, 0x80000);
+        // 2.1.x 高位布局：内核 0x100000，WFS 内存盘 0x2100000，页表 0x2000000。
+        // 低 1MB 只保留 UEFI 进入长模式前的引导数据（GDT/引导栈等）。
+        let kn = load_file(root, &nm, 0x100000, 0x6E0000);
         if kn < 4096 {
             out_s(" no kernel\r\n");
             return 6;
         }
         wstr("\\ramdisk.wfs", &mut nm);
-        let rn = load_file(root, &nm, 0x8D000, 0xAC00);
+        let rn = load_file(root, &nm, 0x2100000, 0xAC00);
 
-        let pt = 0x6000usize as *mut u64;
+        let pt = 0x2000000usize as *mut u64;
         let mut i = 0usize;
         while i < 6 * 512 {
             pt.add(i).write(0);
             i += 1;
         }
-        pt.write(0x7000 | 3);
-        let pdpt = 0x7000usize as *mut u64;
+        pt.write(0x2010000 | 3);
+        let pdpt = 0x2010000usize as *mut u64;
         let mut i = 0usize;
         while i < 4 {
-            pdpt.add(i).write((0x8000 + i * 0x1000) as u64 | 3);
+            pdpt.add(i).write((0x2020000 + i * 0x1000) as u64 | 3);
             i += 1;
         }
         let mut a = 0u64;
         let mut k = 0usize;
         while k < 2048 {
-            (0x8000usize as *mut u64).add(k).write(a | 0x83);
+            (0x2020000usize as *mut u64).add(k).write(a | 0x83);
             a += 0x200000;
             k += 1;
         }
@@ -376,7 +379,7 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
         bi.add(5).write(32);
         bi.add(6).write(kn as u32);
         bi.add(7).write(rn as u32);
-        core::arch::asm!("mov cr3, {pt}", "nop", pt = in(reg) 0x6000usize);
+        core::arch::asm!("mov cr3, {pt}", "nop", pt = in(reg) 0x2000000usize);
         GDT_PTR.base = &GDT as *const _ as u64;
         core::arch::asm!(
             "lgdt [{gp}]",
@@ -385,7 +388,7 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
             "mov es, ax",
             "mov ss, ax",
             "push 0x08",
-            "mov rax, 0x10000",
+            "mov rax, 0x100000",
             "push rax",
             "retfq",
             gp = in(reg) core::ptr::addr_of!(GDT_PTR),

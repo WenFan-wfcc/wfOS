@@ -260,6 +260,53 @@ fn isqrt(v: i32) -> i32 {
     x
 }
 
+// 2.1.x 桌面双缓冲：渲染全部画到 BackBuffer，present 时整帧或脏矩形拷到真实帧缓冲。
+// 低配（LITE）或非 32bpp 时回退到直接写前缓冲，保持原来的脏矩形光标路径。
+static mut FRONT_FB: *mut u32 = core::ptr::null_mut();
+static mut FRONT_PITCH: i32 = 0;
+static mut BACK_ON: bool = false;
+static mut BACK_BYTES: usize = 0;
+
+unsafe fn present_full(g: &Screen) {
+    if !BACK_ON || FRONT_FB.is_null() || g.fb.is_null() || g.fb as *mut u32 == FRONT_FB {
+        return;
+    }
+    core::ptr::copy_nonoverlapping(
+        g.fb as *const u8,
+        FRONT_FB as *mut u8,
+        (g.pitch as usize) * (g.h as usize),
+    );
+}
+
+unsafe fn present_rect(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    if !BACK_ON || FRONT_FB.is_null() || g.fb.is_null() || g.fb as *mut u32 == FRONT_FB {
+        return;
+    }
+    let s = g.s.max(1);
+    let mut x0 = x * s;
+    let mut y0 = y * s;
+    let mut x1 = (x + w) * s;
+    let mut y1 = (y + h) * s;
+    if x0 < 0 { x0 = 0; }
+    if y0 < 0 { y0 = 0; }
+    if x1 > g.w { x1 = g.w; }
+    if y1 > g.h { y1 = g.h; }
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    let n = ((x1 - x0) as usize) * (g.pb as usize);
+    let mut yy = y0;
+    while yy < y1 {
+        let off = (yy as usize) * (g.pitch as usize) + (x0 as usize) * (g.pb as usize);
+        core::ptr::copy_nonoverlapping(
+            (g.fb as *const u8).add(off),
+            (FRONT_FB as *mut u8).add(off),
+            n,
+        );
+        yy += 1;
+    }
+}
+
 const BG_TOP: u32 = 0x00FBFDFF;
 const BG_BOT: u32 = 0x00E4ECF7;
 const GRID: u32 = 0x00E9EFF7;
@@ -852,7 +899,11 @@ fn kb_byte(sc: u8) {
                 }
                 if sc == 0x1C {
                     if CN > 8 {
-                        inst_activate();
+                        if code_str().starts_with("WFD-") {
+                            inst_trial();
+                        } else {
+                            inst_activate();
+                        }
                     }
                     NEED = true;
                     return;
@@ -1907,9 +1958,35 @@ fn dev_submit() {
     if !at || !dot {
         return;
     }
-    unsafe { DEVP = 3 };
-    crate::console::puts("[devplan] mail=");
-    crate::console::puts(dev_mail());
+    let mail = dev_mail();
+    let mut path = [0u8; 160];
+    let pre = b"/api/dev/lead?email=";
+    let mut i = 0;
+    while i < pre.len() {
+        path[i] = pre[i];
+        i += 1;
+    }
+    let c = mail.as_bytes();
+    let mut j = 0;
+    while j < c.len() && i < path.len() - 1 {
+        path[i] = c[j];
+        i += 1;
+        j += 1;
+    }
+    let ok = match core::str::from_utf8(&path[..i]) {
+        Ok(ps) => {
+            let mut out = [0u8; 256];
+            let n = crate::cloud::fetch_at("os.mcwfcc.win", 443, ps, &mut out);
+            crate::console::puts("[devplan] http n=");
+            crate::put_num(n as u64);
+            crate::console::puts("\n");
+            n >= 4 && core::str::from_utf8(&out[..n]).map(|s| s.contains("\"ok\":true")).unwrap_or(false)
+        }
+        Err(_) => false,
+    };
+    unsafe { DEVP = if ok { 3 } else { 4 } };
+    crate::console::puts(if ok { "[devplan] reported mail=" } else { "[devplan] report FAILED mail=" });
+    crate::console::puts(mail);
     crate::console::puts("\n");
 }
 
@@ -1953,6 +2030,10 @@ fn dev_plan(g: &Screen, uw: i32, uh: i32) {
         g.text_center(x + w - 300, 150, by + 11, "提交", 0x00FFFFFF);
         g.round(x + w - 140, by, 120, 36, 10, 0x00E7EDF5);
         g.text_center(x + w - 140, 120, by + 11, "取消", FG);
+    } else if p == 4 {
+        g.text(x + 28, y + 62, "上报失败：后台不可用或邮箱被拒绝，请检查网络后重试。", RED);
+        g.round(x + w - 160, by, 130, 36, 10, ACC);
+        g.text_center(x + w - 160, 130, by + 11, "好的", 0x00FFFFFF);
     } else {
         g.text(x + 28, y + 62, "好的，谢谢你的支持。", FG);
         g.text(x + 28, y + 94, "管理员会发一封验证邮件至您的邮箱，请注意查收。", FG);
@@ -2989,9 +3070,10 @@ fn inst_activate() {
         ACT = 1;
         NEED = true;
     }
-    let ok = crate::inst::activate(code_str());
+    let rc = crate::inst::activate_ex(code_str());
+    let ok = rc == crate::inst::NET_OK;
     unsafe {
-        ACT = if ok { 2 } else { 3 };
+        ACT = if ok { 2 } else if rc == crate::inst::NET_UNAVAILABLE { 4 } else { 3 };
         if ok {
             let mut lic = [0u8; 32];
             let c = code_str().as_bytes();
@@ -3010,14 +3092,25 @@ fn inst_activate() {
 
 fn inst_trial() {
     unsafe {
+        ACT = 1;
         INST_MSG = 1;
         NEED = true;
     }
-    let ok = crate::inst::install_first_lic(b"trial-7d");
+    // 先把输入的开发者 ID 交给后台校验；后台不可用/未注册都拒绝，绝不在本地直接放行。
+    let rc = crate::inst::trial_ex(code_str());
+    let ok = rc == crate::inst::NET_OK;
     unsafe {
-        INST_MSG = if ok { 3 } else { 2 };
-        INST_DONE = ok;
+        ACT = if ok { 2 } else if rc == crate::inst::NET_UNAVAILABLE { 4 } else { 3 };
         NEED = true;
+    }
+    if ok {
+        let ok2 = crate::inst::install_first_lic(b"trial-7d");
+        unsafe {
+            INST_MSG = if ok2 { 3 } else { 2 };
+            INST_DONE = ok2;
+            ACT = if ok2 { 2 } else { 5 };
+            NEED = true;
+        }
     }
 }
 
@@ -3031,27 +3124,31 @@ fn draw_act(g: &Screen, uw: i32, uh: i32) {
     g.round(x, y, w, 78, 18, 0x00F3F7FD);
     g.round_frame(x, y, w, h, 18, LINE, PANEL);
     g.text(x + 28, y + 20, "激活文凡 OS", ACC);
-    g.text(x + 28, y + 46, "输入激活码激活，或选择 7 天试用；试用期内功能不受限。", DIM);
+    g.text(x + 28, y + 46, "输入激活码，或输入已注册开发者 ID（WFD-XXXXXXXX）后点 7 天试用。", DIM);
     let by = y + 120;
     let cn = unsafe { CN };
     g.round(x + 28, by, w - 56, 46, 10, 0x00F4F8FD);
     g.round_frame(x + 28, by, w - 56, 46, 10, if cn > 0 { ACC } else { LINE }, 0x00F4F8FD);
     if cn == 0 {
-        g.text(x + 44, by + 14, "输入激活码：XXXX-XXXX-XX-XXX-XXXX，回车提交", 0x00A9B6C4);
+        g.text(x + 44, by + 14, "激活码 XXXX-XXXX-XX-XXX-XXXX 或开发者 ID WFD-XXXXXXXX", 0x00A9B6C4);
     } else {
         g.text(x + 44, by + 14, code_str(), FG);
     }
     let st = unsafe { ACT };
     let msg = if st == 1 {
-        "正在连接激活服务器…"
+        "正在连接 os.mcwfcc.win 后台校验…"
     } else if st == 2 {
-        "激活成功，正在写入磁盘…"
+        "后台校验通过，正在写入磁盘…"
     } else if st == 3 {
-        "激活失败：激活码不存在、已过期或已用完。可改用 7 天试用。"
+        "校验未通过：激活码无效，或该开发者 ID 未注册/待审批/已停用（一律不放行）。"
+    } else if st == 4 {
+        "后台不可用：无法连接 os.mcwfcc.win，已拒绝试用/测试版（不会静默放行），请检查网络后重试。"
+    } else if st == 5 {
+        "后台已通过，但写入磁盘失败，请检查硬盘。"
     } else {
-        "输入后点「激活」或按回车；没有激活码可先试用 7 天。"
+        "激活码点「激活」；试用/测试版必须输入已注册开发者 ID 后点「7 天试用」。"
     };
-    g.text(x + 28, by + 62, msg, if st == 3 { RED } else if st == 2 { GREEN } else { DIM });
+    g.text(x + 28, by + 62, msg, if st == 3 || st == 4 || st == 5 { RED } else if st == 2 { GREEN } else { DIM });
     let iy = by + 104;
     let mut i = 0;
     while i < 3 {
@@ -3596,8 +3693,24 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     if s < 1 {
         s = 1;
     }
+    // 默认开启软件双缓冲（4K 32bpp 约 33MB，从高位连续页池分配）。
+    // 低配模式或非 32bpp 时自动回退为直接写前缓冲。
+    let real_fb = fb;
+    let mut draw_fb = fb;
+    BACK_ON = false;
+    FRONT_FB = core::ptr::null_mut();
+    FRONT_PITCH = pitch as i32;
+    BACK_BYTES = (pitch as usize) * (h as usize);
+    if bpp == 32 && !LITE {
+        let buf = crate::mm::alloc_contig(BACK_BYTES);
+        if !buf.is_null() {
+            draw_fb = buf as *mut u32;
+            FRONT_FB = real_fb;
+            BACK_ON = true;
+        }
+    }
     let g = Screen {
-        fb,
+        fb: draw_fb,
         w: w as i32,
         h: h as i32,
         pitch: pitch as i32,
@@ -3634,7 +3747,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     }
     st.mx = uw / 3;
     st.my = uh / 2;
-    splash(fb, w, h, pitch, bpp as u32, 96);
+    splash(real_fb, w, h, pitch, bpp as u32, 96);
     let t0 = crate::arch::TICKS;
     while crate::arch::TICKS < t0 + 50 {
         core::hint::spin_loop();
@@ -3718,7 +3831,15 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                 draw(&g, uw, uh, st);
                 last_full = t;
             } else {
+                let old_cx = unsafe { CPX };
+                let old_cy = unsafe { CPY };
                 draw_cursor(&g, st.mx, st.my);
+                unsafe {
+                    if old_cx >= 0 {
+                        present_rect(&g, old_cx - 2, old_cy - 2, 20, 27);
+                    }
+                    present_rect(&g, st.mx - 2, st.my - 2, 20, 27);
+                }
             }
         }
     }
@@ -4473,6 +4594,7 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
         g.clip_all();
         dev_plan(g, uw, uh);
         draw_cursor(g, st.mx, st.my);
+        unsafe { present_full(g); }
         return;
     }
     if unsafe { INST } {
@@ -4491,6 +4613,7 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
             inst_run();
             draw_install(g, uw, uh);
         }
+        unsafe { present_full(g); }
         return;
     }
     g.clip_all();
@@ -4503,6 +4626,7 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
             draw_eula(g, uw, uh, st);
         }
         draw_cursor(g, st.mx, st.my);
+        unsafe { present_full(g); }
         return;
     }
     bg(g, uw, uh, st.wp);
@@ -4556,4 +4680,5 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
         crate::wfa::draw(g, uw, uh);
     }
     draw_cursor(g, st.mx, st.my);
+    unsafe { present_full(g); }
 }

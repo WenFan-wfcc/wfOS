@@ -56,10 +56,12 @@ pub struct BootInfo {
     map_top: u64,
 }
 
-const RAMDISK: usize = 0x8_D000;
+// 2.1.x 高位布局：内核 0x100000，页表 0x2000000，WFS 内存盘 0x2100000。
+// 低 1MB 只保留引导阶段，不再放内核、内存盘或最终页表。
+const RAMDISK: usize = 0x210_0000;
 pub static mut RAM_TOP: u64 = 0x0400_0000;
-const RAMDISK_SRC: usize = 0x8_D000;
-pub static mut KERNEL_SRC: usize = 0x1_0000;
+const RAMDISK_SRC: usize = 0x210_0000;
+pub static mut KERNEL_SRC: usize = 0x10_0000;
 pub static mut KERNEL_LEN: usize = 0;
 pub static mut RAM_LEN: usize = 0;
 const RAMDISK_BYTES: usize = 0xAC00;
@@ -231,7 +233,11 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         console::puts("ramdisk: no WFS volume\n");
         halt();
     }
-    console::puts("wfs: volume mounted at 0x2000000\n");
+    console::puts("wfs: volume mounted at 0x");
+    put_hex(RAMDISK as u64);
+    console::puts(" size ");
+    put_num(unsafe { RAM_LEN } as u64);
+    console::puts("\n");
     inst::boot_hook();
     w.list(|ino, nm| {
         console::puts("  file ");
@@ -249,6 +255,13 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         let ke = unsafe { &__kernel_end as *const u8 as u64 };
         console::puts("[mem] 内核镜像末尾 0x");
         put_hex(ke);
+        console::puts("  内核文件 ");
+        put_num(unsafe { KERNEL_LEN } as u64);
+        console::puts(" B  内存盘 0x");
+        put_hex(RAMDISK as u64);
+        console::puts("  页表 0x");
+        put_hex(0x200_0000);
+        console::puts("\n");
         if ke > arch::KSTACK_BASE {
             console::puts_color(" 已侵入栈区，请收紧镜像\n", 0x00FF6060);
         } else {

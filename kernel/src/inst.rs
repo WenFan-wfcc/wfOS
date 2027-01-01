@@ -154,7 +154,19 @@ pub unsafe fn install_lic(d: &ata::Disk, base: u64, ksrc: usize, klen: usize, rs
     true
 }
 
-pub fn activate(code: &str) -> bool {
+// 返回值：0 通过；1 后台拒绝（未注册/待审批/停用/码无效等）；2 后台不可用。
+// 注意：不可用必须与拒绝分开，桌面端要明确提示“未放行”，不能静默当成成功。
+pub const NET_OK: u8 = 0;
+pub const NET_DENIED: u8 = 1;
+pub const NET_UNAVAILABLE: u8 = 2;
+
+fn backend_get(path: &str, out: &mut [u8]) -> usize {
+    // 与云更新/激活一致走 HTTPS(443)，TLS 失败时才由 fetch_at 回退到明文 HTTP。
+    crate::cloud::fetch_at("os.mcwfcc.win", 443, path, out)
+}
+
+// 激活码沿用原格式 XXXX-XXXX-XX-XXX-XXXX，并真正请求后台 /api/activate。
+pub fn activate_ex(code: &str) -> u8 {
     let mut path = [0u8; 128];
     let pre = b"/api/activate?code=";
     let mut i = 0;
@@ -171,15 +183,69 @@ pub fn activate(code: &str) -> bool {
     }
     let ps = match core::str::from_utf8(&path[..i]) {
         Ok(v) => v,
-        Err(_) => return false,
+        Err(_) => return NET_DENIED,
     };
     let mut out = [0u8; 512];
-    let n = crate::cloud::fetch_at("os.mcwfcc.win", 443, ps, &mut out);
-    if n < 10 {
-        return false;
+    let n = backend_get(ps, &mut out);
+    if n < 4 {
+        return NET_UNAVAILABLE;
     }
-    let body = &out[..n];
-    contains(body, b"\"ok\":true")
+    if contains(&out[..n], b"\"ok\":true") {
+        NET_OK
+    } else {
+        NET_DENIED
+    }
+}
+
+pub fn activate(code: &str) -> bool {
+    activate_ex(code) == NET_OK
+}
+
+fn dev_path(pre: &[u8], dev: &str, path: &mut [u8; 128]) -> Option<usize> {
+    let mut i = 0;
+    while i < pre.len() && i < path.len() {
+        path[i] = pre[i];
+        i += 1;
+    }
+    let c = dev.as_bytes();
+    let mut j = 0;
+    while j < c.len() && i < path.len() - 1 {
+        path[i] = c[j];
+        i += 1;
+        j += 1;
+    }
+    Some(i)
+}
+
+fn dev_gate(pre: &[u8], dev: &str) -> u8 {
+    let mut path = [0u8; 128];
+    let i = match dev_path(pre, dev, &mut path) {
+        Some(v) => v,
+        None => return NET_DENIED,
+    };
+    let ps = match core::str::from_utf8(&path[..i]) {
+        Ok(v) => v,
+        Err(_) => return NET_DENIED,
+    };
+    let mut out = [0u8; 512];
+    let n = backend_get(ps, &mut out);
+    if n < 4 {
+        return NET_UNAVAILABLE;
+    }
+    if contains(&out[..n], b"\"ok\":true") {
+        NET_OK
+    } else {
+        NET_DENIED
+    }
+}
+
+// 试用与测试版只对后台状态为 active 的已注册开发者开放；每次校验都实时询问后台。
+pub fn trial_ex(dev: &str) -> u8 {
+    dev_gate(b"/api/trial?dev=", dev)
+}
+
+pub fn beta_check(dev: &str) -> u8 {
+    dev_gate(b"/api/beta/check?dev=", dev)
 }
 
 fn contains(h: &[u8], n: &[u8]) -> bool {
@@ -236,7 +302,7 @@ pub fn install_first_lic(lic: &[u8]) -> bool {
         let rlen = crate::RAM_LEN;
         let need = need(klen, rlen) + 8;
         if let Some(b) = own_part(&d, need) {
-            if install_lic(&d, b, crate::KERNEL_SRC, klen, 0x8_0000, rlen, lic) {
+            if install_lic(&d, b, crate::KERNEL_SRC, klen, crate::main_ramdisk(), rlen, lic) {
                 crate::console::puts("[inst] reinstalled at lba=");
                 crate::put_num(b);
                 crate::console::puts("\nPASS install-to-disk\n");
@@ -247,7 +313,7 @@ pub fn install_first_lic(lic: &[u8]) -> bool {
         while i < lay.nfree {
             if lay.free[i].1 > need {
                 let base = lay.free[i].0 + lay.free[i].0 % 8;
-                if install_lic(&d, base, crate::KERNEL_SRC, klen, 0x8_0000, rlen, lic) {
+                if install_lic(&d, base, crate::KERNEL_SRC, klen, crate::main_ramdisk(), rlen, lic) {
                     crate::console::puts("[inst] installed at lba=");
                     crate::put_num(base);
                     crate::console::puts(" lic=");
@@ -280,7 +346,7 @@ pub fn install_first() -> bool {
         while i < lay.nfree {
             if lay.free[i].1 > need {
                 let base = lay.free[i].0 + lay.free[i].0 % 8;
-                if install_lic(&d, base, crate::KERNEL_SRC, klen, 0x8_0000, rlen, b"trial-7d") {
+                if install_lic(&d, base, crate::KERNEL_SRC, klen, crate::main_ramdisk(), rlen, b"trial-7d") {
                     crate::console::puts("[inst] installed at lba=");
                     crate::put_num(base);
                     crate::console::puts("\nPASS install-to-disk\n");

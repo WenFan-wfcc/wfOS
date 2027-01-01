@@ -1,7 +1,8 @@
 ; wfOS x64 stage2：VBE 取线性帧缓冲 → 载内核/内存盘 → 4GB 恒等映射 → 长模式
 ; 版权所有 (c) 2026 WenFan_wfcc
 ; 内存布局：BOOTINFO=0x5000  DAP=0x8F00  VBE控制器=0x9000  模式信息=0x9200
-;           内核=0x10000 页表=0x98000 内存盘=0x8D000
+;           高位最终布局：内核=0x100000 页表=0x2000000 内存盘=0x2100000
+;           低 1MB 只保留引导阶段代码/数据与临时页表暂存区 0x98000
 BITS 16
 ORG 0x600
 BOOTINFO equ 0x5000
@@ -11,6 +12,10 @@ HDRBUF   equ 0x8000
 HDR_LBA  equ 49
 BOUNCE_SEG equ 0x9300
 BOUNCE_LIN equ 0x93000           ; stage2 16 扇区之后为镜像头（数据区起 33 + 16）
+PT_STAGE   equ 0x98000           ; 低端临时页表（构建后整块复制到高位）
+PT_HIGH    equ 0x2000000         ; PML4 最终高位地址（0x2000000..0x2005FFF）
+KERNEL_HI  equ 0x100000          ; 内核最终装载地址
+RAMDISK_HI equ 0x2100000         ; WFS 内存盘最终装载地址
 stage2:
     cli
     xor ax, ax
@@ -286,15 +291,63 @@ load_image:
     call puts
     mov si, msg_L
     call puts
-    mov edi, 0x10000
+    mov edi, KERNEL_HI
     mov eax, [klba]
     mov cx, [ksect]
-    call load_range
-    mov edi, 0x8D000
+    call load_high
+    mov edi, RAMDISK_HI
     mov eax, [rlba]
     mov cx, [rsect]
-    call load_range
+    call load_high
     ret
+; 进入一次 unreal 模式：回到实模式后仍保留 FS/GS 的 base=0、limit=4GB 隐藏缓存。
+; 后续 BIOS 磁盘读取仍用普通实模式段，拷贝到高位内存用 FS/GS 即可，不再反复切保护模式。
+unreal_on:
+    pushad
+    cli
+    lgdt [gdt_ptr]
+    mov eax, cr0
+    or al, 1
+    mov cr0, eax
+    jmp dword 0x18:pm_unreal
+bits 32
+pm_unreal:
+    mov ax, 0x10
+    mov fs, ax
+    mov gs, ax
+    jmp 0x20:ru16_pm
+bits 16
+ru16_pm:
+    mov eax, cr0
+    and al, 0xFE
+    mov cr0, eax
+    ; PE 已清零，此 far jump 按实模式解释：CS=0、IP=ru16（不能用 0x20，实模式段基址会变成 0x200）
+    jmp 0x0000:ru16
+ru16:
+    sti
+    popad
+    ret
+
+; 拷贝：FS:[ESI] -> GS:[EDI]，ECX 字节（ESI/EDI 是线性地址，可 >1MB）
+copy_fg:
+    pushad
+    cli
+    mov ebx, esi
+    mov edx, edi
+    test ecx, ecx
+    jz .done
+.loop:
+    mov al, fs:[ebx]
+    mov gs:[edx], al
+    inc ebx
+    inc edx
+    dec ecx
+    jnz .loop
+.done:
+    sti
+    popad
+    ret
+
 ; eax=起始LBA cx=扇区数 edi=目标线性地址（可超过 1MB，绕开 16 位段上限）
 load_high:
     pusha
@@ -305,12 +358,13 @@ load_high:
     mov cx, [left]
     test cx, cx
     jz .done
-    cmp cx, 4
+    cmp cx, 8
     jbe .ok
-    mov cx, 4
+    mov cx, 8
 .ok:
     mov [chunk], cx
     mov eax, [cur_lba]
+    add eax, [base]
     mov [dap_lba], eax
     mov dword [dap_lba+4], 0
     mov [dap_cnt], cx
@@ -318,11 +372,11 @@ load_high:
     mov ax, BOUNCE_SEG
     mov [dap_seg], ax
     mov si, dap
-    mov dl, [drive]
-    mov ah, 0x42
     mov al, 'e'
     mov dx, 0x3F8
     out dx, al
+    mov dl, [drive]
+    mov ax, 0x4200
     int 0x13
     jnc .fine
     mov al, 'F'
@@ -340,7 +394,9 @@ load_high:
     mov esi, BOUNCE_LIN
     mov edi, [dest_lin]
     mov ecx, eax
-    call copy_hi
+    call unreal_on
+    ; FS/GS 是 unreal 模式下保留的 4GB 平坦缓存，直接拷贝到高位，不再每块切保护模式
+    call copy_fg
     mov al, 'c'
     mov dx, 0x3F8
     out dx, al
@@ -579,7 +635,7 @@ build_paging:
     xor eax, eax
     mov ecx, 0x800
     rep stosd
-    mov dword [es:0x0000], 0x99003
+    mov dword [es:0x0000], (PT_HIGH + 0x1000) | 3
     mov ax, 0x9900
     mov es, ax
     xor di, di
@@ -606,15 +662,15 @@ build_paging:
     xor eax, eax
     mov ecx, 0x6000/4
     rep stosd
-    mov eax, 0x99003
+    mov eax, (PT_HIGH + 0x1000) | 3
     mov [es:0x0000], eax
-    mov eax, 0x9A003
+    mov eax, (PT_HIGH + 0x2000) | 3
     mov [es:0x1000], eax
-    mov eax, 0x9B003
+    mov eax, (PT_HIGH + 0x3000) | 3
     mov [es:0x1008], eax
-    mov eax, 0x9C003
+    mov eax, (PT_HIGH + 0x4000) | 3
     mov [es:0x1010], eax
-    mov eax, 0x9D003
+    mov eax, (PT_HIGH + 0x5000) | 3
     mov [es:0x1018], eax
     mov ax, 0x9A00
     mov es, ax
@@ -633,6 +689,12 @@ build_paging:
 .out:
     xor ax, ax
     mov es, ax
+    ; 把低端暂存页表整块复制到高位，低端副本随后不再使用
+    mov esi, PT_STAGE
+    mov edi, PT_HIGH
+    mov ecx, 0x6000
+    call unreal_on
+    call copy_fg
     popad
     pop es
     ret
@@ -681,12 +743,12 @@ enter_long:
     rdmsr
     or eax, 0x100
     wrmsr
-    mov eax, 0x98000
+    mov eax, PT_HIGH
     mov cr3, eax
     mov eax, cr0
     or eax, 0x80000001
     mov cr0, eax
-    jmp dword 0x08:0x10000
+    jmp dword 0x08:KERNEL_HI
 
 align 8
 gdt:
@@ -714,8 +776,8 @@ best: dw 0
 bestarea: dd 0
 bestmode: dw 0
 wantbpp: db 32
-limitw: dw 1920
-limith: dw 1080
+limitw: dw 3840
+limith: dw 2160
 round: db 0
 e820_cnt: dd 0
 cur_lba: dd 0

@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")"
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT="$PWD"
+ROOT_WIN=$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")
 TARGET="$ROOT/targets/x86_64-wfos.json"
 OUT="$ROOT/build/out"
 mkdir -p "$OUT"
@@ -13,15 +14,20 @@ if [ ! -f kernel/src/font.rs ]; then
   python3 tools/genfont64.py kernel/src/font.rs kernel/src/font_tail.rs
 fi
 
-TOOLBIN=$(ls -d "$HOME"/.rustup/toolchains/nightly-*/lib/rustlib/x86_64-unknown-linux-gnu/bin | head -1)
-OBJCOPY="$TOOLBIN/llvm-objcopy"
+TOOLBIN=$(ls -d "$HOME"/.rustup/toolchains/nightly-*/lib/rustlib/x86_64-unknown-linux-gnu/bin 2>/dev/null | head -1)
+if [ -n "$TOOLBIN" ] && [ -x "$TOOLBIN/llvm-objcopy" ]; then
+  OBJCOPY="$TOOLBIN/llvm-objcopy"
+else
+  TOOLBIN=$(ls -d "$HOME"/.rustup/toolchains/nightly-*/lib/rustlib/x86_64-pc-windows-gnu/bin 2>/dev/null | head -1)
+  OBJCOPY="$TOOLBIN/llvm-objcopy.exe"
+fi
 [ -x "$OBJCOPY" ] || { echo "llvm-objcopy 未找到"; exit 1; }
 
 build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
   local tj=${4:-$TARGET}
   echo "== 构建 $1 ==" >&2
   ( cd "$1" &&
-    RUSTFLAGS="-C link-arg=-T$ROOT/$2 -C link-arg=--gc-sections" \
+    RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections" \
     cargo +nightly build -Zjson-target-spec -Z build-std=core \
       -Z build-std-features=compiler-builtins-mem \
       --release --target "$tj" -q ) || { echo "构建失败: $1" >&2; exit 1; }
