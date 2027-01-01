@@ -31,6 +31,18 @@ class Driver:
         self.w = 2560
         self.h = 1600
 
+    def geom(self):
+        s = self.scale
+        uw, uh = self.w // s, self.h // s
+        ty = uh - 46
+        sx = max(8, (uw - 428) // 2)
+        return {'uw': uw, 'uh': uh, 'ty': ty,
+                'start': (sx + 54, ty + 23),
+                'tb': [(sx + 116 + i * 52 + 22, ty + 23) for i in range(6)],
+                'icon0': (56, 56),
+                'center': (uw // 2, uh // 2),
+                'bottomright': (uw - 20, uh - 60)}
+
     def abs_inject(self, x, y, btn):
         sys.path.insert(0, os.path.dirname(__file__))
         import qemu_abs
@@ -64,16 +76,20 @@ class Driver:
     def raw(self, cmd, args=None):
         return self.q.cmd(cmd, args or {})
 
-    def shot(self, name, stable=True, retries=14):
+    def shot(self, name, stable=True, retries=8):
         path = os.path.join(EV, name)
+        prev_cur = None
+        img = None
         for i in range(retries):
             self.raw('screendump', {'filename': '/tmp/opencode/_cap.png'})
             img = load('/tmp/opencode/_cap.png')
             self.w, self.h = img.size
             self.scale = max(1, self.w // 1280)
-            if not stable or cursor_detect(img, self.scale):
+            cur = cursor_detect(img, self.scale)
+            if not stable or (cur and prev_cur and cur[:2] == prev_cur[:2]):
                 break
-            time.sleep(0.35)
+            prev_cur = cur[:2] if cur else None
+            time.sleep(0.3)
         sz = save_opt(img, path)
         r = cursor_detect(img, self.scale)
         print('SHOT %s bytes=%d cursor=%s' % (name, sz, r))
@@ -101,8 +117,8 @@ class Driver:
         time.sleep(0.20)
 
     def combo(self, *names):
-        keys = [{'type': 'qcode', 'data': {'alt': 'alt_l', 'ctrl': 'ctrl_l', 'win': 'win_l',
-                                           'shift': 'shift_l'}.get(n, n)} for n in names]
+        keys = [{'type': 'qcode', 'data': {'alt': 'alt', 'ctrl': 'ctrl', 'win': 'meta_l',
+                                           'win_l': 'meta_l', 'shift': 'shift'}.get(n, n)} for n in names]
         self.raw('send-key', {'keys': keys})
         time.sleep(0.35)
 
@@ -129,7 +145,9 @@ class Driver:
 
 
 def baseline(d):
-    pts = [('start', None), ('100x100', (100, 100)), ('center', (640, 400)), ('bottomright', (1270, 750))]
+    g = d.geom()
+    pts = [('start', None), ('100x100', (100, 100)), ('center', g['center']),
+           ('bottomright', g['bottomright'])]
     prev = None
     for tag, xy in pts:
         if xy:
@@ -155,12 +173,15 @@ def baseline(d):
         print('BASE', json.dumps(rec))
         prev = cur[:2] if cur else None
     # 连续快速移动
-    path = [(120, 120), (1100, 120), (1100, 700), (120, 700), (640, 400), (300, 250), (900, 600), (640, 400)]
+    cx, cy = g['center']
+    uw, uh = g['uw'], g['uh']
+    path = [(120, 120), (uw - 180, 120), (uw - 180, uh - 100), (120, uh - 100),
+            (cx, cy), (300, 250), (uw - 380, uh - 200), (cx, cy)]
     for x, y in path:
         d.abs_inject(x, y, 0)
-        time.sleep(0.04)
-    time.sleep(0.5)
-    d.check_pos('%s-mouse-rapid.png' % d.env, 640, 400, note='8 步连续快速移动后的终点')
+        time.sleep(0.12)
+    time.sleep(0.8)
+    d.check_pos('%s-mouse-rapid.png' % d.env, cx, cy, note='8 步连续快速移动后的终点')
     d.dump('/root/results_%s_baseline.json' % d.env)
 
 
@@ -187,93 +208,154 @@ def color_bbox(img, rgb, region=None, step=2):
 
 
 def interact(d):
-    # 1 开始菜单
-    d.move(480, 777)
-    b, _ = d.shot('%s-click-start-before.png' % d.env)
-    d.press(480, 777)
+    g = d.geom()
+    sx, sy = g['start']
+    panel = ((g['uw'] - 600) // 2 * d.scale, (g['ty'] - 510) * d.scale,
+             (g['uw'] + 600) // 2 * d.scale, (g['ty'] - 10) * d.scale)
+    cell = (8 * d.scale, 8 * d.scale, 104 * d.scale, 104 * d.scale)
+    d.move(sx, sy)
+    pre, _ = d.shot('%s-click-start-before.png' % d.env)
+    if color_count(pre, panel, (255, 255, 255)) > 500:
+        d.press(sx, sy)
+        time.sleep(0.5)
+        b, _ = d.shot('%s-click-start-before.png' % d.env)
+    else:
+        b = pre
+    d.press(sx, sy)
     a, _ = d.shot('%s-click-start-after.png' % d.env)
-    rec = {'frame': '%s-click-start-after.png' % d.env, 'action': '点击开始按钮 (480,777)',
-           'panel_white_before': color_count(b, (680, 488, 1880, 1488), (255, 255, 255)),
-           'panel_white_after': color_count(a, (680, 488, 1880, 1488), (255, 255, 255)),
+    rec = {'frame': '%s-click-start-after.png' % d.env, 'action': '点击开始按钮 (%d,%d)' % (sx, sy),
+           'panel_white_before': color_count(b, panel, (255, 255, 255)),
+           'panel_white_after': color_count(a, panel, (255, 255, 255)),
            'diff_px': diff_regions(b, a)[0]}
     d.results.append(rec); print('INTERACT', json.dumps(rec))
-    # 2 桌面图标选中：Esc 关开始菜单后点首格图标 (56,56)
     d.key('esc')
     time.sleep(0.3)
-    d.move(56, 56)
+    ix, iy = g['icon0']
+    d.move(ix, iy)
     b, _ = d.shot('%s-click-icon-before.png' % d.env)
-    d.press(56, 56)
+    d.press(ix, iy)
     a, _ = d.shot('%s-click-icon-after.png' % d.env)
-    rec = {'frame': '%s-click-icon-after.png' % d.env, 'action': '点击首格桌面图标 (56,56)',
-           'hover_before': color_count(b, (16, 16, 208, 208), (237, 244, 252)),
-           'selected_after': color_count(a, (16, 16, 208, 208), (215, 233, 250)),
+    rec = {'frame': '%s-click-icon-after.png' % d.env, 'action': '点击首格桌面图标 (%d,%d)' % (ix, iy),
+           'hover_before': color_count(b, cell, (237, 244, 252)),
+           'selected_after': color_count(a, cell, (215, 233, 250)),
+           'cursor_visible': cursor_detect(a, d.scale) is not None,
            'diff_px': diff_regions(b, a)[0]}
     d.results.append(rec); print('INTERACT', json.dumps(rec))
     d.dump('/root/results_%s_interact.json' % d.env)
 
 
+def green_top_run(img, scale=2):
+    """检测最前台窗口绿色上边框的长水平段，返回逻辑 (x, y, w)。"""
+    px = img.load()
+    w, h = img.size
+    best = None
+    for y in range(0, min(h, 1400)):
+        x = 0
+        while x < w:
+            if px[x, y] == (22, 163, 74):
+                st = x
+                while x < w and px[x, y] == (22, 163, 74):
+                    x += 1
+                if x - st >= 400 * scale // 2 and (best is None or x - st > best[2]):
+                    best = (st, y, x - st)
+            else:
+                x += 1
+    return (best[0] // scale, best[1] // scale, best[2] // scale) if best else None
+
+
 def windows(d):
-    # 打开第一个任务栏应用（文件管理器，窗口 700x460 @ (305,84)）
-    d.press(564, 777)
-    time.sleep(0.9)
+    g = d.geom()
+    tb0, tb1 = g['tb'][0], g['tb'][1]
+    d.key('esc')
+    time.sleep(0.3)
+    d.press(*tb0)
+    win = None
+    for _ in range(30):
+        time.sleep(0.3)
+        raw_path = '/tmp/opencode/_probe.png'
+        d.raw('screendump', {'filename': raw_path})
+        win = green_top_run(load(raw_path), d.scale)
+        if win:
+            break
     b, _ = d.shot('%s-drag-title-before.png' % d.env)
-    wb = color_bbox(b, (22, 163, 74), (0, 0, 2560, 1500))
-    d.drag(655, 100, 455, 200, steps=12)
+    win = green_top_run(b, d.scale)
+    if not win:
+        rec = {'frame': '%s-drag-title-before.png' % d.env, 'action': '打开窗口后定位绿色边框', 'status': 'FAIL_NO_WINDOW'}
+        d.results.append(rec); print('WINDOW', json.dumps(rec))
+        d.dump('/root/results_%s_windows.json' % d.env)
+        return
+    x0, y0, ww = win
+    sx, sy = x0 + ww // 2, y0 + 14
+    ex, ey = sx - 200, sy + 100
+    d.drag(sx, sy, ex, ey, steps=12)
     a, _ = d.shot('%s-drag-title-after.png' % d.env)
-    wa = color_bbox(a, (22, 163, 74), (0, 0, 2560, 1500))
-    rec = {'frame': '%s-drag-title-after.png' % d.env, 'action': '按住标题栏从 (655,100) 拖到 (455,200)',
-           'window_border_before': wb, 'window_border_after': wa,
-           'expected_delta': [-200, 100],
-           'actual_delta': [wa[0] - wb[0], wa[1] - wb[1]] if wb and wa else None}
+    win2 = green_top_run(a, d.scale)
+    rec = {'frame': '%s-drag-title-after.png' % d.env,
+           'action': '按住标题栏从 (%d,%d) 拖到 (%d,%d)' % (sx, sy, ex, ey),
+           'window_before': win, 'window_after': win2, 'expected_delta': [-200, 100],
+           'actual_delta': [win2[0] - win[0], win2[1] - win[1]] if win2 else None}
     d.results.append(rec); print('WINDOW', json.dumps(rec))
-    # 任务栏切换：点第二个任务栏图标 (616,777)
-    d.press(616, 777)
-    time.sleep(0.8)
+    d.press(*tb1)
+    time.sleep(1.0)
     sw, _ = d.shot('%s-taskbar-switch-after.png' % d.env)
-    rec = {'frame': '%s-taskbar-switch-after.png' % d.env, 'action': '点击任务栏第二个图标 (616,777)',
+    rec = {'frame': '%s-taskbar-switch-after.png' % d.env, 'action': '点击任务栏第二个图标 (%d,%d)' % tb1,
            'diff_px': diff_regions(a, sw)[0], 'diff_bbox': diff_regions(a, sw)[1]}
     d.results.append(rec); print('WINDOW', json.dumps(rec))
-    # 滚轮：回到第一个窗口（设置列表）——通过 Win+X 打开设置窗口
-    d.combo('win_l', 'x')
-    time.sleep(0.8)
+    d.combo('meta_l', 'x')
+    time.sleep(1.2)
     wb2, _ = d.shot('%s-wheel-before.png' % d.env)
     for _ in range(4):
-        d.raw('input-send-event', {'events': [{'type': 'wheel', 'data': {'axis': 'y', 'value': -120}}]})
+        d.raw('human-monitor-command', {'command-line': 'mouse_button 4'})
         time.sleep(0.15)
-    time.sleep(0.5)
+    time.sleep(0.8)
     wa2, _ = d.shot('%s-wheel-after.png' % d.env)
-    rec = {'frame': '%s-wheel-after.png' % d.env, 'action': 'QMP wheel dy=-120 x4',
+    rec = {'frame': '%s-wheel-after.png' % d.env, 'action': 'HMP mouse_button 4 x4（滚轮上）',
            'diff_px': diff_regions(wb2, wa2)[0], 'diff_bbox': diff_regions(wb2, wa2)[1]}
     d.results.append(rec); print('WINDOW', json.dumps(rec))
     d.dump('/root/results_%s_windows.json' % d.env)
 
 
 def keyboard(d):
-    # 1 开始菜单搜索打字
-    d.key('win_l'); time.sleep(0.4)
-    d.type_text('set')
-    d.shot('%s-kbd-search-type.png' % d.env)
-    # 2 方向键选择 + 回车打开
-    d.key('down'); d.key('ret'); time.sleep(0.6)
-    d.shot('%s-kbd-search-enter.png' % d.env)
-    # 3 Alt+Tab 切窗
-    d.combo('alt_l', 'tab'); time.sleep(0.5)
-    d.shot('%s-kbd-alttab.png' % d.env)
-    # 4 Ctrl+Alt+W 打开文凡聊天
-    d.combo('ctrl_l', 'alt_l', 'w'); time.sleep(0.9)
-    d.shot('%s-kbd-ctrlaltw.png' % d.env)
-    # 5 Esc 关闭弹窗
-    d.key('esc'); time.sleep(0.5)
-    d.shot('%s-kbd-esc.png' % d.env)
-    # 6 Tab 焦点切换
-    d.key('tab'); time.sleep(0.4)
-    d.shot('%s-kbd-tab.png' % d.env)
+    g = d.geom()
+    s = d.scale
+    panel = ((g['uw'] - 600) // 2 * s, (g['ty'] - 510) * s,
+             (g['uw'] + 600) // 2 * s, (g['ty'] - 10) * s)
+    steps = []
+    prev, _ = d.shot('%s-kbd-start.png' % d.env)
+    if color_count(prev, panel, (255, 255, 255)) > 500:
+        d.press(*g['start']); time.sleep(0.5)
+        prev, _ = d.shot('%s-kbd-start.png' % d.env)
+    actions = [
+        ('kbd-search-type.png', 'meta_l + 输入 set（开始菜单搜索）',
+         lambda: (d.key('meta_l'), time.sleep(0.4), d.type_text('set'), time.sleep(0.4))),
+        ('kbd-search-enter.png', '方向键 Down + Enter 启动搜索结果',
+         lambda: (d.key('down'), d.key('ret'), time.sleep(0.6))),
+        ('kbd-alttab.png', 'Alt+Tab 切换窗口',
+         lambda: (d.combo('alt', 'tab'), time.sleep(0.5))),
+        ('kbd-ctrlaltw.png', 'Ctrl+Alt+W 打开文凡聊天',
+         lambda: (d.combo('ctrl', 'alt', 'w'), time.sleep(0.9))),
+        ('kbd-esc.png', 'Esc 关闭当前弹窗/窗口',
+         lambda: (d.key('esc'), time.sleep(0.5))),
+        ('kbd-tab.png', 'Tab 焦点切换',
+         lambda: (d.key('tab'), time.sleep(0.4))),
+    ]
+    for fn, action, do in actions:
+        do()
+        im, _ = d.shot('%s-%s' % (d.env, fn))
+        extra = {'panel_white': color_count(im, panel, (255, 255, 255))} if fn == 'kbd-search-type.png' else {}
+        n, box, _ = diff_regions(prev, im)
+        rec = {'frame': '%s-%s' % (d.env, fn), 'action': action,
+               'diff_from_prev': n, 'diff_bbox': box}
+        rec.update(extra)
+        d.results.append(rec); print('KEYBOARD', json.dumps(rec))
+        prev = im
     d.dump('/root/results_%s_keyboard.json' % d.env)
 
 
 def ps2(d):
     """真实 PS/2 路径：QMP input-send-event rel。"""
-    d.move(640, 400, 0.4)
+    cx, cy = d.geom()['center']
+    d.move(cx, cy, 0.4)
     before, c0 = d.shot('%s-ps2-start.png' % d.env)
     deltas = [(100, 0), (0, 100), (-200, -100)]
     cur = c0[:2] if c0 else None
@@ -301,6 +383,11 @@ def main():
     ap.add_argument('stage', choices=['baseline', 'interact', 'windows', 'keyboard', 'ps2'])
     a = ap.parse_args()
     d = Driver(a.env, a.qmp, a.gdb)
+    raw_path = '/tmp/opencode/_init.png'
+    d.raw('screendump', {'filename': raw_path})
+    im = load(raw_path)
+    d.w, d.h = im.size
+    d.scale = max(1, d.w // 1280)
     if a.stage == 'keyboard':
         keyboard(d)
     else:

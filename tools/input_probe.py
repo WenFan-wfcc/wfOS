@@ -40,23 +40,20 @@ def diff_regions(a, b, step=4):
     if a.size != b.size:
         raise RuntimeError('size mismatch: %r vs %r' % (a.size, b.size))
     d = ImageChops.difference(a, b)
-    px = d.load()
-    w, h = d.size
-    n = 0
-    min_x, min_y, max_x, max_y = w, h, -1, -1
-    bins = {}
-    for y in range(h):
-        for x in range(w):
-            if px[x, y] != (0, 0, 0):
-                n += 1
-                if x < min_x: min_x = x
-                if x > max_x: max_x = x
-                if y < min_y: min_y = y
-                if y > max_y: max_y = y
-                k = (x // step, y // step)
-                bins[k] = bins.get(k, 0) + 1
-    box = (min_x, min_y, max_x, max_y) if n else None
-    return n, box, sorted(bins.items(), key=lambda kv: -kv[1])[:8]
+    box = d.getbbox()
+    hist = d.convert('L').histogram()
+    n = sum(hist[1:])
+    bins = []
+    if box:
+        px = d.load()
+        counts = {}
+        for y in range(box[1], box[3], step):
+            for x in range(box[0], box[2], step):
+                if px[x, y] != (0, 0, 0):
+                    k = (x // (step * 50), y // (step * 50))
+                    counts[k] = counts.get(k, 0) + 1
+        bins = sorted(counts.items(), key=lambda kv: -kv[1])[:8]
+    return n, box, bins
 
 
 def save_opt(img, path, max_bytes=300 * 1024):
