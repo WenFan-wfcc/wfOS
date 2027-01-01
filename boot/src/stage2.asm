@@ -1,14 +1,16 @@
-; wfOS x64 stage2：VBE 取线性帧缓冲 → 载内核/内存盘 → 恒等映射 → 长模式
+; wfOS x64 stage2：VBE 取线性帧缓冲 → 载内核/内存盘 → 4GB 恒等映射 → 长模式
 ; 版权所有 (c) 2026 WenFan_wfcc
-; 内存布局：BOOTINFO=0x5000  镜像头=0x8000  VBE控制器=0x9000  模式信息=0x9200
-;           内核=0x10000  页表=0x90000  内存盘=0x80000
+; 内存布局：BOOTINFO=0x5000  DAP=0x8F00  VBE控制器=0x9000  模式信息=0x9200
+;           内核=0x10000 页表=0x98000 内存盘=0x8D000
 BITS 16
 ORG 0x600
 BOOTINFO equ 0x5000
 CTRLINFO equ 0x9000
 MODINFO  equ 0x9200
 HDRBUF   equ 0x8000
-HDR_LBA  equ 49           ; stage2 16 扇区之后为镜像头（数据区起 33 + 16）
+HDR_LBA  equ 49
+BOUNCE_SEG equ 0x9300
+BOUNCE_LIN equ 0x93000           ; stage2 16 扇区之后为镜像头（数据区起 33 + 16）
 stage2:
     cli
     xor ax, ax
@@ -258,7 +260,7 @@ load_image:
     mov bx, HDRBUF
     mov eax, HDR_LBA
     call read_sec
-    jc .bad
+    jc load_bad
 .parsed:
     mov eax, [HDRBUF+8]
     mov [klba], eax
@@ -288,17 +290,13 @@ load_image:
     mov eax, [klba]
     mov cx, [ksect]
     call load_range
-    mov edi, 0x80000
+    mov edi, 0x8D000
     mov eax, [rlba]
     mov cx, [rsect]
     call load_range
     ret
-.bad:
-    mov si, msg_hdr
-    call puts
-    jmp $
 
-; edi=线性目标, eax=起始 LBA, cx=扇区数（批量读，失败退逐扇区）
+; edi=线性目标, eax=起始 LBA, cx=扇区数（逐扇区 EDD/CHS 兜底）
 load_range:
     pusha
     mov [cur_lba], eax
@@ -351,7 +349,8 @@ load_range:
     call read_sec
     jc .err
     inc dword [cur_lba]
-    add dword [cur_dest], 512
+    movzx ebx, word [unit]
+    add [cur_dest], ebx
     dec word [left]
     jmp .loop
 .done:
@@ -416,6 +415,7 @@ read_chs:
     shl al, 6
     or cl, al
     xor ax, ax
+    mov ds, ax
     mov es, ax
     mov bx, [buf_off]
     mov ax, [buf_seg]
@@ -444,14 +444,14 @@ build_paging:
     cpuid
     test edx, 0x04000000
     jz .p2m
-    mov ax, 0x9000
+    mov ax, 0x9800
     mov es, ax
     xor di, di
     xor eax, eax
     mov ecx, 0x800
     rep stosd
-    mov dword [es:0x0000], 0x91003
-    mov ax, 0x9100
+    mov dword [es:0x0000], 0x99003
+    mov ax, 0x9900
     mov es, ax
     xor di, di
     xor edx, edx
@@ -471,23 +471,23 @@ build_paging:
     mov dword [BOOTINFO+44], 0x80
     jmp .out
 .p2m:
-    mov ax, 0x9000
+    mov ax, 0x9800
     mov es, ax
     xor di, di
     xor eax, eax
-    mov ecx, 0x3000/4
+    mov ecx, 0x6000/4
     rep stosd
-    mov eax, 0x91003
+    mov eax, 0x99003
     mov [es:0x0000], eax
-    mov eax, 0x92003
+    mov eax, 0x9A003
     mov [es:0x1000], eax
-    mov eax, 0x93003
+    mov eax, 0x9B003
     mov [es:0x1008], eax
-    mov eax, 0x94003
+    mov eax, 0x9C003
     mov [es:0x1010], eax
-    mov eax, 0x95003
+    mov eax, 0x9D003
     mov [es:0x1018], eax
-    mov ax, 0x9200
+    mov ax, 0x9A00
     mov es, ax
     xor di, di
     mov edx, 0
@@ -552,7 +552,7 @@ enter_long:
     rdmsr
     or eax, 0x100
     wrmsr
-    mov eax, 0x90000
+    mov eax, 0x98000
     mov cr3, eax
     mov eax, cr0
     or eax, 0x80000001
@@ -564,8 +564,10 @@ gdt:
     dq 0
     dq 0x00AF9A000000FFFF
     dq 0x00CF92000000FFFF
+    dq 0x00CF9A000000FFFF
+    dq 0x00009A000000FFFF
 gdt_ptr:
-    dw 23
+    dw 39
     dd gdt
 
 dap: db 0x10, 0
@@ -592,6 +594,9 @@ base: dd 0
 unit: dw 512
 cur_dest: dd 0
 left: dw 0
+chunk: dw 0
+nbytes: dd 0
+dest_lin: dd 0
 buf_off: dw 0
 buf_seg: dw 0
 lba: dd 0
