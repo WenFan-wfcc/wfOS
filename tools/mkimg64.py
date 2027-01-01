@@ -134,7 +134,7 @@ def main():
         br = f.read(2048)
         cat_lba = struct.unpack('<I', br[0x47:0x4B])[0]
         f.seek(cat_lba * 2048)
-        cat = bytearray(f.read(96))
+        cat = bytearray(f.read(128))
         il_lba = struct.unpack('<I', cat[0x28:0x2C])[0]
         f.seek(il_lba * 2048)
         mb = bytearray(f.read(512))
@@ -154,21 +154,27 @@ def main():
             br = f.read(2048)
             cat_lba = struct.unpack('<I', br[0x47:0x4B])[0]
             f.seek(cat_lba * 2048)
-            cat = bytearray(f.read(96))
+            cat = bytearray(f.read(128))
             il2 = struct.unpack('<I', cat[0x28:0x2C])[0]
             f.seek(0, 2)
             pos = f.tell()
             pad = (-pos) % 2048
             f.write(b'\0' * pad)
-            efi_lba = (pos + pad) // 2048 * 4
+            efi_blk = (pos + pad) // 2048
+            efi_lba = efi_blk * 4
             f.write(efi)
-            e = bytearray(cat[0x40:0x60])
+            h = bytearray(32)
+            h[0] = 0x91
+            h[1] = 0xEF
+            struct.pack_into('<H', h, 2, 1)
+            h[30:32] = b'\x55\xAA'
+            cat[0x40:0x60] = h
+            e = bytearray(32)
             e[0] = 0x88
             e[1] = 0
-            e[2:6] = b'\0\0\0\0'
             struct.pack_into('<H', e, 6, min(len(efi) // 512, 0xFFFF))
-            struct.pack_into('<I', e, 8, efi_lba)
-            cat[0x40:0x60] = e
+            struct.pack_into('<I', e, 8, efi_blk)
+            cat[0x60:0x80] = e
             f.seek(cat_lba * 2048)
             f.write(cat)
             mbr = bytearray(mbrh) + bytearray(66)
@@ -189,7 +195,14 @@ def main():
             f.write(struct.pack('<I', efi_lba))
             f.seek(0)
             f.write(mbr)
-        print('混合引导已写入：EFI LBA %d / BIOS 引导镜像 LBA %d' % (efi_lba, il2))
+        print('混合引导已写入：EFI LBA %d（2048 字节块，即 %d 号 512 扇区）/ BIOS 引导镜像 LBA %d' % (efi_blk, efi_lba, il2))
+
+    n = os.path.getsize(isop) // 2048
+    with open(isop, 'r+b') as f:
+        f.seek(16 * 2048 + 80)
+        f.write(struct.pack('<I', n))
+        f.write(struct.pack('>I', n))
+    print('卷大小已修正为 %d 个 2048 扇区' % n)
 
 
 if __name__ == '__main__':
