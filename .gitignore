@@ -1,3 +1,6 @@
 target/
 build/out/
 kernel/src/font.rs
+
+# 用户自行维护的 GitHub 账号记录，绝不入库/不进交接包
+账号.txt

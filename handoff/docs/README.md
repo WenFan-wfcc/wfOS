@@ -1,0 +1,165 @@
+# wfOS x64
+
+一个从引导扇区写到桌面的 64 位操作系统。自带文件系统、图形桌面和 Windows 程序兼容层。
+
+![wfOS x64 桌面](https://aka.doubaocdn.com/s/JabFHtw7wh)
+
+## 能做什么
+
+- **插盘即开**：镜像写入光盘或 U 盘，开机自启，几十秒进桌面；不安装、不分区、不改动原有系统
+- **自己的文件系统**：自研 WFS1，从超级块到目录项全部自己定义，读写在内核里完成
+- **能跑 Windows 程序**：自带兼容层，真实的 Win32 与 Win64 可执行文件可直接加载运行，导入表、重定位、系统调用逐项实现
+- **完整桌面**：浅色圆角窗口、三色灯、图标可拖动、窗口可拖动、任务栏带图标并可拖动排序；窗口展开与开始面板滑出渐入动画；窗口绿框＝正在最前台，黄框＝正在使用但不在最前；图标拖到任务栏即生成快捷方式
+- **首次启动**：欢迎页写明全部操作方式，可一键跳过；随后是 EULA 协议页，点蓝字同意即进入桌面
+- **文凡 Office**：直接解析 DOCX（ZIP + XML）与 TXT，正文按段落与换行排版
+- **图片查看器**：内置 PNG 解码（DEFLATE 解压 + 逐行反滤波），按窗口自适应缩放
+- **字体引擎**：内置 TTF（cmap/glyf 简单与复合字形）与 OTF/CFF（Type2 指令、局部/全局子程序、flex、CID FDSelect）解析，另支持 TTC 字体集合；标题按矢量字体渲染
+- **3D**：自带 3D 渲染器，透视投影 + Z 缓冲 + 定向光，SSE2 批量顶点变换与双缓冲上屏，桌面内独立窗口渲染，双缓冲上屏，画面稳定不闪烁
+- **应用商店**：内置应用商店，扫描自研文件系统里的应用并列出，可直接运行
+- **自适应分辨率**：720p 到 4K 主流分辨率全部支持，界面按屏宽自动缩放
+- **中文原生**：四千余汉字字形内嵌在内核里，界面与控制台全中文
+- **极小**：内核约 510 KB，整盘镜像 2.6 MB
+- **干净**：不联网、不上传、不写硬盘，跑在内存里，关机即消失
+- **用户态隔离**：应用跑在最低权限环，出错只影响自己
+
+## 界面
+
+| 用户协议（首版） | 开始菜单 | 文凡 Office |
+| --- | --- | --- |
+| ![](https://aka.doubaocdn.com/s/ynLs8l5inH) | ![](https://aka.doubaocdn.com/s/JabFHtw7wh) | ![](https://aka.doubaocdn.com/s/PJAkYzmy7Z) |
+
+3D 演示：透视立方体，Z 缓冲 + 定向光 + SSE2 顶点变换：
+
+![](https://aka.doubaocdn.com/s/J2XX2moaOw)
+
+云更新（云控）窗口，打开即自动拉取清单：
+
+![](https://aka.doubaocdn.com/s/lrjjQbUAaQ)
+
+绿色边框＝最前台正在使用，黄色边框＝正在使用但不在最前：
+
+![](https://aka.doubaocdn.com/s/UXjzKYhKiQ)
+
+## 下载
+
+| 文件 | 说明 |
+| --- | --- |
+| [Releases](https://github.com/WenFan-wfcc/wfOS/releases) | 启动镜像、完整源码、校验清单 |
+
+## 运行
+
+**方式一：直接构建（推荐）**
+
+```bash
+bash build.sh                      # 产出 build/out/wfos-x64.iso
+python3 tools/run64.py build/out/wfos-x64.iso shot.png 10   # 无头跑一遍并截图
+```
+
+**方式二：用现成镜像**
+
+把 `wfos-x64.iso` 写入光盘/U 盘，或直接在虚拟机（VMware / VirtualBox / QEMU）里挂载启动。
+
+BIOS 与传统引导、UEFI 原生引导双支持。VMware 客户机类型选「其他 64 位(2)」，具体参数见《疑难杂症》第 15 条。
+
+## 目录
+
+```
+boot/    引导（MBR + stage2，直接进长模式）
+kernel/  内核（长模式、分页、WFS、控制台、桌面、系统调用、PE 兼容层）
+user/    用户态：libsys 系统调用库、hello 示例、pehost 兼容层宿主
+tools/   镜像/文件系统/PE/WFX 打包与测试脚本
+demo/    PE 演示程序源码
+targets/ 编译目标描述
+build.sh 一键构建
+docs/    开发指南与疑难杂症
+```
+
+## 构建
+
+需要 rustc nightly、nasm、python3、qemu（可选）。首次构建若缺 `kernel/src/font.rs`，会自动调 `tools/genfont64.py` 从系统字体生成字形表（约 640 KB，需文泉驿与 DejaVu 字体），随后与 `kernel/src/font_tail.rs` 拼成完整字库模块。
+
+```bash
+bash build.sh
+```
+
+## 许可与协议
+
+- 许可协议：[WFSAL-2.0](LICENSE)：源码仅公开供阅读，**禁止任何未授权的商业使用与修改**（含非商业再分发与修改），完整官方发行版可个人非商业安装运行
+- 用户协议：[EULA v1](EULA.md)：当前为非正式版，可能存在隐性缺陷，正式版发布后修订
+- 协议全文历史：[wfOS-EULA](https://github.com/WenFan-wfcc/wfOS-EULA)
+
+著作权 WenFan_wfcc (c) 2026
+
+---
+
+本系统采用 Rust 语言全量编写，原生支持。
+
+## 云端更新（云控）
+
+桌面新增「云更新」应用，打开即自动向云端拉取清单并比对版本；清单为纯文本，内核侧只用 HTTP（无 TLS），因此需要一个 80 端口可直连的地址。
+
+清单格式（`update.txt`）：
+
+```
+ver=1.2.0
+notes=更新条目一|更新条目二|更新条目三
+banner=云端推送的一句话
+3d=1
+```
+
+- `ver` 与内置版本不同即显示「发现新版本」
+- `notes` 用 `|` 分隔，逐条显示在窗口内
+- `banner` 显示在按钮上方，可用于下发公告
+- `3d=0` 可远程隐藏 3D 演示入口（远端开关）
+
+默认地址：`http://xiazai.mcwfcc.win/wfos/update.txt`，可在内存盘放入 `cloud.cfg`（`host=` / `port=` / `path=`）覆盖。
+
+## 网卡适配
+
+- Intel e1000（QEMU / VMware / VirtualBox 常见）
+- Realtek RTL8139 及同族 8136 / 8167 / 8168 / 8169 / 8111 / 8100（PIO）
+
+两者均已在 QEMU 下实测 DHCP 获取地址成功，并完成 DNS → TCP → HTTP 的完整链路验证。
+
+## 3D
+
+内置 `g3d` 渲染器：透视投影立方体、16 位 Z 缓冲、逐面定向光、SSE2 四顶点批量变换与双缓冲，桌面「3D 演示」窗口为静态定帧渲染（避免与窗口重绘交错）。
+
+## 安装应用
+
+- WFA PKG1 正式规范见 [docs/wfa-spec.md](docs/wfa-spec.md)。
+- 打包并签名：`python3 tools/mkwwfa.py build packages/文凡聊天 -o build/out/文凡聊天-1.0.0.wfa --sign --verify`。
+- 系统安装器强制校验魔数、长度边界、必填字段、版本、kind、权限、整体 SHA-256 与 RSA-2048 签名；未签名、摘要错误、签名失败都会拒绝并显示中文原因。
+- 五页向导：欢迎 → 权限与许可 → 安装位置 → 进度（可取消回滚）→ 完成；同 ID 已安装先给“升级 / 修复 / 卸载”，卸载后同步移除桌面图标与开始菜单项。
+- 文凡聊天 `wfc.chat` 为签名 `app` 包，含 96×96 图标、主题与 6 条快捷短语；安装后可在“我 → 主题”切换晨曦配色，短语可插入会话输入框。
+- 自动化/调试快捷键：桌面 `Ctrl+Alt+W` 打开内置聊天 WFA 进入安装向导；向导内 Enter 下一页、`U/R/D` 选择升级/修复/卸载、`Y` 确认卸载、完成页 `O` 立即打开。QMP 截图/键盘封装见 [docs/自动化测试通道.md](docs/自动化测试通道.md)。
+- 桌面图标采用 Win11 风格 96×96 网格（48 图标 + 8 上距 + 两行 16 字体 + 8 下距），首格 (8,8)，列优先排布；拖动实时 `grid_snap()` 吸附，只重画旧格+新格。`Ctrl+Alt+G` 可切换调试网格线。证据见 [docs/evidence-desktop-grid/README.md](docs/evidence-desktop-grid/README.md)。
+
+## 设置 › 可选功能
+
+| 项目 | 默认 | 说明 |
+| --- | --- | --- |
+| 桌面 Dock 栏（液态玻璃） | 不安装 | 开启后任务栏换成底部悬浮 Dock，图标悬停上浮、运行中带小圆点 |
+| Windows 命令行（CMD） | 不安装 | `dir` `cls` `ver` `echo` `cd` `type` `ipconfig` `ping` `set` `help` |
+| Windows PowerShell | 不安装 | `Get-ChildItem` `Get-Process` `Get-Date` `Write-Output` `Clear-Host` `$PSVersionTable` `Get-ComputerInfo` |
+| Linux 命令提示符（bash） | 不安装 | `ls` `cat` `pwd` `uname` `whoami` `ps` `echo` `clear` `df` `date` |
+| macOS 终端（zsh） | 不安装 | 同 bash，另有 `sw_vers`，提示符 `wf@wfos ~ %` |
+
+点「下载」后模块写入内存安装位（WFS 只读，暂不落盘），随即可用；命令行窗口支持键盘输入（PS/2 扫描码直读）。
+
+## 2.1.x 高位内存与自动化
+
+- 内核在 `0x100000`、页表在 `0x2000000`、WFS 内存盘在 `0x2100000`；低 1MB 只保留引导阶段，内核不再受 512KB 限制。
+- 桌面默认软件双缓冲，按分辨率从高位连续页池分配；不支持时自动回退直接写前缓冲。
+- 外部自动化通过 QEMU QMP：`tools/wfos_auto.py` 提供截图、相对移动、点击、按键/输入，详见 [自动化测试通道](docs/自动化测试通道.md)。
+- 云端后台 `os.mcwfcc.win` 源码在 `server/os-worker/`；开发者/测试版权限与本轮三栏记录见 [本轮完成记录](本轮完成记录.md)。
+
+## 安全与更新
+
+`设置 › wfOS 的安全与更新` 内显示本机版本、更新源与状态，可手动检查。清单格式为纯文本 key=value：`ver` / `notes`（`|` 分隔）/ `banner` / `3d=0`。内核只走明文 HTTP（80 端口），https 需要 TLS，尚未实现；把清单放自有站点或用 Cloudflare Worker 把 GitHub 内容以 HTTP 反代出来即可。
+
+## 文档
+
+- [开发指南](docs/开发指南.md)：构建环境、内存布局、模块职责、加功能流程、调试与发版
+- [疑难杂症](docs/疑难杂症.md)：开机崩溃、装载错位、卡顿残影、VMware 配置等实测踩坑与解法
+- [2.1.0 发布说明](docs/2.1.0.md)
