@@ -11,8 +11,9 @@ const LINE: u32 = 0x00E3E8EF;
 const PANEL: u32 = 0x00FFFFFF;
 const SIDE: u32 = 0x00F5F7FA;
 const SOFT: u32 = 0x00EEF2F7;
-const ACC: u32 = 0x0007C160;
-const MEBUB: u32 = 0x0095EC69;
+static mut THEME: u8 = 0;
+fn acc() -> u32 { if unsafe { THEME } == 1 { 0x00E56A2E } else { 0x0007C160 } }
+fn mebub() -> u32 { if unsafe { THEME } == 1 { 0x00FFD9A8 } else { 0x0095EC69 } }
 const HOT: u32 = 0x00EAF2FA;
 const WARN: u32 = 0x00E5484D;
 const DARK: u32 = 0x00141A22;
@@ -341,7 +342,7 @@ fn sidebar(g: &Screen, l: &Lay) {
     g.rect(l.cx + l.sw, l.cy, 1, l.ch, LINE);
     // 我的头像 + 昵称
     let nm = crate::desktop::uname_str();
-    avatar(g, l.cx + 30, l.cy + 30, 18, ACC, if nm.is_empty() { "我" } else { nm });
+    avatar(g, l.cx + 30, l.cy + 30, 18, acc(), if nm.is_empty() { "我" } else { nm });
     let nmb: &[u8] = if nm.is_empty() { b"\xE6\x9C\xAA\xE7\x99\xBB\xE5\xBD\x95" } else { nm.as_bytes() };
     txt(g, l.cx + 56, l.cy + 16, nmb, FG);
     let st = status();
@@ -357,7 +358,7 @@ fn sidebar(g: &Screen, l: &Lay) {
         if on {
             g.frame(tx, l.cy + 62, tw, 30, LINE);
         }
-        g.text_center(tx, tw, l.cy + 72, names[i], if on { ACC } else { DIM });
+    g.text_center(tx, tw, l.cy + 72, names[i], if on { acc() } else { DIM });
         i += 1;
     }
     let tab = unsafe { TAB };
@@ -371,7 +372,7 @@ fn sidebar(g: &Screen, l: &Lay) {
             let cur = unsafe { CUR } as i32 == i;
             if cur {
                 g.rect(l.cx, ry, l.sw, 60, 0x00E8F1EA);
-                g.rect(l.cx, ry, 3, 60, ACC);
+    g.rect(l.cx, ry, 3, 60, acc());
             } else if hit(l.cx, ry, l.sw, 60, unsafe { MX }, unsafe { MY }) {
                 g.rect(l.cx, ry, l.sw, 60, HOT);
             }
@@ -419,7 +420,7 @@ fn sidebar(g: &Screen, l: &Lay) {
         let rows: [(&str, &str); 4] = [
             ("服务器", if unsafe { SVN } > 0 { "" } else { "未连接" }),
             ("语音消息", "自动播放"),
-            ("主题", if unsafe { PKGON } { "晨曦 · 已解锁" } else { "浅色" }),
+    ("主题", if unsafe { THEME == 1 } { "晨曦 · 已切换" } else if unsafe { PKGON } { "浅色（晨曦已解锁）" } else { "浅色" }),
             ("关于", "文凡聊天 1.0"),
         ];
         let mut i = 0;
@@ -474,7 +475,7 @@ fn msg_h(g: &Screen, e: &Msg, maxw: i32) -> i32 {
 }
 
 fn bubble(g: &Screen, x: i32, y: i32, w: i32, h: i32, me: bool) {
-    g.round(x, y, w, h, 8, if me { MEBUB } else { PANEL });
+    g.round(x, y, w, h, 8, if me { mebub() } else { PANEL });
     if !me {
         g.round_frame(x, y, w, h, 8, LINE, PANEL);
     }
@@ -505,7 +506,7 @@ fn draw_msg(g: &Screen, l: &Lay, e: &Msg, y: i32, ti: u64) {
         t2[3] = 0xB3;
         txt(g, bx + bw - 30, y + 13, &t2[..4], if me { 0x002F5B22 } else { 0x00566072 });
         if me {
-            avatar(g, l.rx + l.rw - 26, y + 21, 15, ACC, crate::desktop::uname_str());
+    avatar(g, l.rx + l.rw - 26, y + 21, 15, acc(), crate::desktop::uname_str());
         } else {
             let (nm, _n2, col) = CT[unsafe { CUR } as usize];
             avatar(g, l.rx + 26, y + 21, 15, col, nm);
@@ -533,7 +534,7 @@ fn draw_msg(g: &Screen, l: &Lay, e: &Msg, y: i32, ti: u64) {
         i += 1;
     }
     if me {
-        avatar(g, l.rx + l.rw - 26, y + 18, 15, ACC, crate::desktop::uname_str());
+    avatar(g, l.rx + l.rw - 26, y + 18, 15, acc(), crate::desktop::uname_str());
     } else {
         let (nm, _n2, col) = CT[unsafe { CUR } as usize];
         avatar(g, l.rx + 26, y + 18, 15, col, nm);
@@ -556,7 +557,7 @@ fn chat_area(g: &Screen, l: &Lay, ti: u64) {
     let b3 = l.rx + l.rw - 46;
     let hv = |bx: i32| hit(bx, by, 28, 28, unsafe { MX }, unsafe { MY });
     g.round(b1, by, 28, 28, 7, if hv(b1) { HOT } else { PANEL });
-    mic_icon(g, b1 + 3, by + 2, ACC);
+    mic_icon(g, b1 + 3, by + 2, acc());
     g.round(b2, by, 28, 28, 7, if hv(b2) { HOT } else { PANEL });
     cam_icon(g, b2 + 1, by + 2, 0x002E86E8);
     g.round(b3, by, 28, 28, 7, if hv(b3) { HOT } else { PANEL });
@@ -613,7 +614,7 @@ fn chat_area(g: &Screen, l: &Lay, ti: u64) {
     let micw = 56;
     g.round(l.rx + 12, ty, micw, 30, 8, if unsafe { REC } { 0x00D5F5DD } else { PANEL });
     g.frame(l.rx + 12, ty, micw, 30, LINE);
-    mic_icon(g, l.rx + 16, ty + 5, if unsafe { REC } { ACC } else { 0x005B6573 });
+    mic_icon(g, l.rx + 16, ty + 5, if unsafe { REC } { acc() } else { 0x005B6573 });
     let micl: &[u8] = if unsafe { REC } { b"\xE6\x9D\xBE" } else { b"\xE8\xAF\xAD\xE9\x9F\xB3" };
     txt(g, l.rx + 34, ty + 9, micl, FG);
     let sw = 56;
@@ -642,7 +643,7 @@ fn chat_area(g: &Screen, l: &Lay, ti: u64) {
             buf[k] = py[k];
             k += 1;
         }
-        txt(g, ix + 12, iy + 30, &buf[..k], ACC);
+    txt(g, ix + 12, iy + 30, &buf[..k], acc());
         let mut cx = ix + 20 + g.text_width(unsafe { core::str::from_utf8_unchecked(&buf[..k]) });
         let cn = unsafe { CNDN };
         let cd = unsafe { &*(&raw const CAND) };
@@ -676,7 +677,7 @@ fn chat_area(g: &Screen, l: &Lay, ti: u64) {
     // 发送按钮
     let sx = l.rx + l.rw - 88;
     let hv2 = hit(sx, iy, 76, 52, unsafe { MX }, unsafe { MY });
-    g.round(sx, iy, 76, 52, 8, if hv2 { 0x0006AE55 } else { ACC });
+    g.round(sx, iy, 76, 52, 8, if hv2 { if unsafe { THEME == 1 } { 0x00C9561F } else { 0x0006AE55 } } else { acc() });
     g.text_center(sx, 76, iy + 18, "发送", 0x00FFFFFF);
     // 快捷短语
     if unsafe { POP } == 1 {
@@ -765,6 +766,7 @@ fn snip(i: usize) -> &'static [u8] {
 pub fn set_pkg(on: bool) {
     unsafe {
         PKGON = on;
+        THEME = if on { 1 } else { 0 };
     }
     snips_build();
 }
@@ -860,7 +862,7 @@ fn call_screen(g: &Screen, l: &Lay, ti: u64) {
                 yy += 1;
             }
             let ln = crate::desktop::uname_str();
-            avatar(g, px + pw / 2, py + phh / 2 - 6, 20, ACC, if ln.is_empty() { "我" } else { ln });
+    avatar(g, px + pw / 2, py + phh / 2 - 6, 20, acc(), if ln.is_empty() { "我" } else { ln });
         } else {
             txt(g, px + 36, py + 40, b"\xE6\x91\x84\xE5\x83\x8F\xE5\xA4\xB4\xE5\xB7\xB2\xE5\x85\xB3", 0x008B98A6);
         }
@@ -1169,6 +1171,14 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, w: i32, h: i32) {
                 i += 1;
             }
         } else {
+            // 「我」页：仅安装 wfc.chat 后解锁晨曦主题，点击主题行可在浅色/晨曦之间切换
+            let ty = l.cy + 108 + 2 * 48;
+            if hit(l.cx + 12, ty, l.sw - 24, 40, mx, my) {
+                if unsafe { PKGON } {
+                    unsafe { THEME = 1 - THEME; }
+                }
+                return;
+            }
             // 连接服务器
             if hit(l.cx + 12, l.cy + 108, l.sw - 24, 40, mx, my) {
                 connect();

@@ -1,17 +1,24 @@
-# 文凡聊天 · WFA 1.0 应用包清单
+# 文凡聊天 · WFA 1.1 应用包清单
+wfa=1.1
 name=文凡聊天
 id=wfc.chat
 ver=1.0.0
 vendor=WenFan_wfcc
 arch=x86-64
-kind=resource
+kind=app
 entry=chat
+desc=仿早期米聊/微信的极简聊天
+icon=Res/icon.png
 lic=MITNC-1.0
+min_sys=2.1.0
+permissions=file.read,file.write,network,notify,clipboard
+depends=
 date=2027-01-01
 server=xiazai.mcwfcc.win:8787
 
 payload:
 Meta/manifest.txt
+Res/icon.png
 Res/phrases.txt
 Res/themes.txt
 Doc/help.txt

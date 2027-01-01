@@ -859,7 +859,18 @@ fn kb_byte(sc: u8) {
                 return;
             }
         }
+        if sc == 0x11 && CTRL && ALT && !INST {
+            // 自动化/调试：Ctrl+Alt+W 直接打开内置文凡聊天 WFA，进入同一安装向导
+            crate::wfa::open_pkg(b"\xE6\x96\x87\xE5\x87\xA1\xE8\x81\x8A\xE5\xA4\xA9-1.0.0.wfa");
+            NEED = true;
+            return;
+        }
         if DEVP == 2 {
+            if sc == 0x01 {
+                DEVP = 0;
+                NEED = true;
+                return;
+            }
             if sc == 0x1C {
                 dev_submit();
                 NEED = true;
@@ -1730,6 +1741,10 @@ fn icons(g: &Screen, st: &St) {
     let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置"];
     let mut i = 0;
     while i < DICON {
+        if DESK[i] == 10 && !crate::wfa::is_installed(b"wfc.chat") {
+            i += 1;
+            continue;
+        }
         let (x, mut y) = (st.ix[i], st.iy[i]);
         if unsafe { MAC } {
             y += 26;
@@ -2738,6 +2753,10 @@ fn start_panel(g: &Screen, uw: i32, uh: i32, st: &St) {
             g.round(cx, cy2, cw, ch, 10, HOT);
         }
         let k = SP_KINDS[i];
+        if k == 10 && !crate::wfa::is_installed(b"wfc.chat") {
+            i += 1;
+            continue;
+        }
         glyph(g, k, cx + (cw - 80) / 2, cy2 + 2);
         g.text_center(cx, cw, cy2 + 68, KIND_NAMES[k], FG);
         i += 1;
@@ -3799,6 +3818,10 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                 last_full = t;
             }
         }
+        if crate::wfa::take_open() {
+            open_win(uw, uh, st, 10);
+            full = true;
+        }
         if unsafe { NEED } {
             unsafe {
                 NEED = false;
@@ -4310,7 +4333,11 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
             while i < 8 {
                 let (cx, cy, cw, ch) = sg_cell(uw, uh, i as i32);
                 if hit(cx, cy, cw, ch, mx, my) {
-                    open_win(uw, uh, st, SP_KINDS[i]);
+                    let smk = SP_KINDS[i];
+                    if smk == 10 && !crate::wfa::is_installed(b"wfc.chat") {
+                        return;
+                    }
+                    open_win(uw, uh, st, smk);
                     st.start = false;
                     return;
                 }
@@ -4332,6 +4359,10 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
     }
     let mut i = 0;
     while i < DICON {
+        if DESK[i] == 10 && !crate::wfa::is_installed(b"wfc.chat") {
+            i += 1;
+            continue;
+        }
         let (x, mut y) = (st.ix[i], st.iy[i]);
         if unsafe { MAC } {
             y += 26;

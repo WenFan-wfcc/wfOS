@@ -1,4 +1,10 @@
-# WFA 1.0 原生应用安装包格式规范（wfOS Native Application Package）
+# WFA 规范已升级
+
+本文件是旧版 WFA 1.0（无签名资源包）历史说明。正式规范请阅读 **[docs/wfa-spec.md](docs/wfa-spec.md)**（WFA PKG1 v1.1：必填/选填字段、kind、权限、依赖、RSA 签名段与拒绝原因）。
+
+---
+
+# WFA 1.0 原生应用安装包格式规范（历史）
 
 署名：WenFan_wfcc ｜ 适用：wfOS x64 1.x 起 ｜ 文件扩展名 `.wfa`
 
