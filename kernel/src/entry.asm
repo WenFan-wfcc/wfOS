@@ -5,6 +5,9 @@
 .extern kmain
 .extern sys_dispatch
 _start:
+    mov al, 'S'
+    mov dx, 0x3F8
+    out dx, al
     cli
     cld
     mov rax, cr0
@@ -14,7 +17,7 @@ _start:
     mov rax, cr4
     or rax, 0x600
     mov cr4, rax
-    mov rsp, 0x6C000
+    mov rsp, 0x1800000
     xor rbp, rbp
     mov rdi, offset __bss_start
     mov rcx, offset __bss_end
@@ -22,6 +25,9 @@ _start:
     shr rcx, 3
     xor rax, rax
     rep stosq
+    mov al, 'Z'
+    mov dx, 0x3F8
+    out dx, al
     xor rdi, rdi
     mov rdi, 0x5000
     call kmain
@@ -75,12 +81,31 @@ isr_syscall_stub:
 isr_fault_stub:
     cli
     push rax
+    mov rax, [rsp + 24]
+    and eax, 3
+    cmp eax, 3
+    pop rax
+    je .user
+    push rax
     mov al, 'F'
     mov dx, 0x3F8
     out dx, al
     pop rax
 2:  hlt
     jmp 2b
+.user:
+    push rax
+    mov al, 'U'
+    mov dx, 0x3F8
+    out dx, al
+    pop rax
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov rsp, [rip + SAVED_KSP]
+    mov rcx, [rip + SAVED_OLD]
+    mov [rip + SAVED_KSP], rcx
+    ret
 
 .global wf_run_user
 wf_run_user:

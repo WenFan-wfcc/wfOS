@@ -81,7 +81,7 @@ fn find() -> Option<(u32, u32)> {
                     dev += 1;
                     continue;
                 }
-                let abar = bar & !0xF;
+                let mut abar = bar & !0xF;
                 if bar & 0x4 != 0 {
                     let hi = pr(bus, dev, 0, 0x28);
                     if hi != 0 {
@@ -95,6 +95,7 @@ fn find() -> Option<(u32, u32)> {
                 }
                 let c = pr(bus, dev, 0, 0x04);
                 pw(bus, dev, 0, 0x04, c | 0x6);
+                abar |= 0;
                 return Some((abar, dev));
             }
             dev += 1;

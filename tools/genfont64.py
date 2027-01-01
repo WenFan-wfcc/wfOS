@@ -17,21 +17,44 @@ for hi in range(0xA1, 0xD8):
         except UnicodeDecodeError:
             continue
         chars.append(ch)
-chars = sorted(set(chars), key=ord)
+import glob
+extra = set()
+for src in glob.glob('kernel/src/*.rs'):
+    if src.endswith('font.rs'):
+        continue
+    try:
+        t = open(src, encoding='utf-8').read()
+    except UnicodeDecodeError:
+        continue
+    for ch in t:
+        if ord(ch) > 0x7f and ord(ch) != 0xFEFF:
+            extra.add(ch)
+chars = sorted(set(chars) | extra, key=ord)
+
+def cell(ch, half):
+    if half:
+        f = ascii_font
+        img = Image.new('L', (28, 28), 0)
+        ImageDraw.Draw(img).text((14, 14), ch, font=f, fill=255, anchor='mm')
+        c = img.crop((10, 6, 18, 22))
+    else:
+        img = Image.new('L', (28, 28), 0)
+        ImageDraw.Draw(img).text((14, 14), ch, font=cjk, fill=255, anchor='mm')
+        c = img.crop((6, 6, 22, 22))
+    px = c.load()
+    vals = []
+    for y in range(16):
+        v = 0
+        for x in range(c.width):
+            if px[x, y] > 110:
+                v |= 0x8000 >> x
+        vals.append(v)
+    return vals
 
 rows = []
 for ch in chars:
     half = ord(ch) < 0x80
-    img = Image.new('L', (16, 16), 0)
-    ImageDraw.Draw(img).text((0, 0 if half else -2), ch, font=ascii_font if half else cjk, fill=255)
-    px = img.load()
-    vals = []
-    for y in range(16):
-        v = 0
-        for x in range(16 if not half else 8):
-            if px[x, y] > 110:
-                v |= 0x8000 >> x
-        vals.append(v)
+    vals = cell(ch, half)
     rows.append('    (0x%04X, [%s]),' % (ord(ch), ', '.join('0x%04X' % v for v in vals)))
 
 tail = open(TAIL, encoding='utf-8').read()

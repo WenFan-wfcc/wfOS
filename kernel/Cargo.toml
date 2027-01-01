@@ -7,9 +7,12 @@ edition = "2021"
 name = "wfos-kernel64"
 path = "src/main.rs"
 
+[dependencies]
+
 [profile.release]
 panic = "abort"
-opt-level = 2
+opt-level = "s"
 debug = false
-lto = false
+lto = true
 codegen-units = 1
+

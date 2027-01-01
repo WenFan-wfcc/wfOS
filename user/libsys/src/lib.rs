@@ -29,6 +29,10 @@ pub fn get_file(name: &str, buf: &mut [u8]) -> i64 {
     if r == u64::MAX { -1 } else { r as i64 }
 }
 
+pub fn compat_target(buf: &mut [u8]) -> usize {
+    call(51, buf.as_mut_ptr() as u64, buf.len() as u64, 0, 0) as usize
+}
+
 pub fn map(va: u64, len: u64) -> u64 {
     call(5, va, len, 0, 0)
 }

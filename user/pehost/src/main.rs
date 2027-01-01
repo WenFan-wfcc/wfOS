@@ -123,9 +123,19 @@ fn resolve(name: &[u8]) -> Option<u64> {
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     out("[pehost] wfOS Win32/Win64 兼容层 (c) 2026 WenFan_wfcc\n");
-    run("demo32.exe");
-    out("[pehost] 32 位演示完成，接着跑 64 位\n");
-    run("demo.exe");
+    let mut t = [0u8; 32];
+    let tn = s::compat_target(&mut t);
+    if tn > 4 && t[0] != 0 {
+        let name = unsafe { core::str::from_utf8_unchecked(&t[..tn]) };
+        out("[pehost] 目标程序 ");
+        out(name);
+        out("\n");
+        run(name);
+    } else {
+        run("demo32.exe");
+        out("[pehost] 32 位演示完成，接着跑 64 位\n");
+        run("demo.exe");
+    }
     s::exit(0)
 }
 

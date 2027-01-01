@@ -63,7 +63,7 @@ def main():
         o = INODE_TAB * BS + (idx - 1) * INODE_SZ
         img.w16(o, 1)
         img.w32(o + 4, len(data))
-        for k in range(12):
+        for k in range(30):
             img.w32(o + 8 + k * 4, blks[k] if k < len(blks) else 0)
         img.buf[BS + (idx >> 3)] |= 1 << (idx & 7)
         entries.append((idx, name.encode()))

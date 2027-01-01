@@ -61,7 +61,7 @@ start:
     jmp $
 .go:
     jmp 0x0000:0x0600
-rd:
+rd:                         ; eax=LBA，[cnt]=单位数，缓冲区 0000:0600
     mov [dap_lba], eax
     mov dword [dap_lba+4], 0
     mov ax, [cnt]
@@ -73,7 +73,7 @@ rd:
     mov ah, 0x42
     int 0x13
     ret
-rd_chs:
+rd_chs:                     ; 逐扇区 CHS 兜底（每道 18 扇区 / 2 头）
     pusha
     mov eax, DATA_LBA
     mov word [dst], 0x0600

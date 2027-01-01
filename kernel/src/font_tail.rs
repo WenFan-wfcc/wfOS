@@ -32,34 +32,42 @@ pub fn next_char(t: &[u8], i: &mut usize) -> u32 {
     if *i >= t.len() {
         return 0;
     }
-    let b = t[*i];
-    if b < 0x80 {
+    let b0 = t[*i] as u32;
+    if b0 < 0x80 {
         *i += 1;
-        return b as u32;
+        return b0;
     }
-    let mut n = 1usize;
-    while *i + n < t.len() && t[*i + n] & 0xC0 == 0x80 {
-        n += 1;
+    if b0 >= 0xF0 && *i + 4 <= t.len() {
+        let c = ((b0 & 0x07) << 18) | (((t[*i + 1] as u32) & 0x3F) << 12)
+            | (((t[*i + 2] as u32) & 0x3F) << 6) | ((t[*i + 3] as u32) & 0x3F);
+        *i += 4;
+        return c;
     }
-    let s = core::str::from_utf8(&t[*i..(*i + n).min(t.len())]).unwrap_or("?");
-    *i += n;
-    s.chars().next().unwrap_or('?') as u32
+    if b0 >= 0xE0 && *i + 3 <= t.len() {
+        let c = ((b0 & 0x0F) << 12) | (((t[*i + 1] as u32) & 0x3F) << 6) | ((t[*i + 2] as u32) & 0x3F);
+        *i += 3;
+        return c;
+    }
+    if b0 >= 0xC0 && *i + 2 <= t.len() {
+        let c = ((b0 & 0x1F) << 6) | ((t[*i + 1] as u32) & 0x3F);
+        *i += 2;
+        return c;
+    }
+    *i += 1;
+    b0
 }
 
 pub fn text_width(t: &[u8]) -> i32 {
-    let mut i = 0usize;
-    let mut w = 0i32;
+    let mut i = 0;
+    let mut w = 0;
     while i < t.len() {
         let c = next_char(t, &mut i);
-        if c == b'\n' as u32 {
-            continue;
-        }
         w += advance(c);
     }
     w
 }
 
-pub fn blit(paint: &mut dyn FnMut(i32, i32), t: &[u8], x: i32, y: i32) -> i32 {
+fn blit(paint: &mut dyn FnMut(i32, i32), t: &[u8], x: i32, y: i32) -> i32 {
     let mut i = 0;
     let mut cx = x;
     while i < t.len() {

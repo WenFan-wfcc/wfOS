@@ -295,6 +295,135 @@ load_image:
     mov cx, [rsect]
     call load_range
     ret
+; eax=起始LBA cx=扇区数 edi=目标线性地址（可超过 1MB，绕开 16 位段上限）
+load_high:
+    pusha
+    mov [cur_lba], eax
+    mov [dest_lin], edi
+    mov [left], cx
+.loop:
+    mov cx, [left]
+    test cx, cx
+    jz .done
+    cmp cx, 4
+    jbe .ok
+    mov cx, 4
+.ok:
+    mov [chunk], cx
+    mov eax, [cur_lba]
+    mov [dap_lba], eax
+    mov dword [dap_lba+4], 0
+    mov [dap_cnt], cx
+    mov word [dap_off], 0
+    mov ax, BOUNCE_SEG
+    mov [dap_seg], ax
+    mov si, dap
+    mov dl, [drive]
+    mov ah, 0x42
+    mov al, 'e'
+    mov dx, 0x3F8
+    out dx, al
+    int 0x13
+    jnc .fine
+    mov al, 'F'
+    mov dx, 0x3F8
+    out dx, al
+    jmp .fail
+.fine:
+    mov al, 'r'
+    mov dx, 0x3F8
+    out dx, al
+    movzx eax, word [chunk]
+    movzx ebx, word [unit]
+    imul eax, ebx
+    mov [nbytes], eax
+    mov esi, BOUNCE_LIN
+    mov edi, [dest_lin]
+    mov ecx, eax
+    call copy_hi
+    mov al, 'c'
+    mov dx, 0x3F8
+    out dx, al
+
+    mov eax, [nbytes]
+    add [dest_lin], eax
+    movzx eax, word [chunk]
+    add [cur_lba], eax
+    mov ax, [chunk]
+    sub [left], ax
+    jmp .loop
+.done:
+    mov al, 'd'
+    mov dx, 0x3F8
+    out dx, al
+    popa
+    ret
+.fail:
+    mov si, msg_rbad
+    call puts
+    jmp $
+
+; 借保护模式做 32 位平面拷贝：esi 源 edi 目标（可 >1MB） ecx 字节数
+copy_hi:
+    pushad
+    push ds
+    push es
+    cli
+    lgdt [gdt_ptr]
+    mov eax, cr0
+    or al, 1
+    mov cr0, eax
+    jmp dword 0x18:pm_hi
+bits 32
+pm_hi:
+    cld
+    mov al, '1'
+    mov dx, 0x3F8
+    out dx, al
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    rep movsb
+    mov al, '2'
+    mov dx, 0x3F8
+    out dx, al
+    jmp 0x20:pm16
+bits 16
+pm16:
+    mov al, '3'
+    mov dx, 0x3F8
+    out dx, al
+    mov eax, cr0
+    and al, 0xFE
+    mov cr0, eax
+    mov al, '4'
+    mov dx, 0x3F8
+    out dx, al
+    mov ax, 0
+    mov ds, ax
+    mov es, ax
+    sti
+    pop es
+    pop ds
+    popad
+    ret
+rm_hi:
+    mov al, '3'
+    mov dx, 0x3F8
+    out dx, al
+    mov ax, 0
+    mov ds, ax
+    mov es, ax
+    sti
+    pop es
+    pop ds
+    popad
+    ret
+
+load_bad:
+    mov si, msg_hdr
+    call puts
+    jmp $
 
 ; edi=线性目标, eax=起始 LBA, cx=扇区数（逐扇区 EDD/CHS 兜底）
 load_range:
@@ -616,4 +745,5 @@ msg_lm: db 'enter long mode', 13, 10, 0
 msg_hdr: db 'bad image header', 13, 10, 0
 msg_disk: db 'ata read error', 13, 10, 0
 msg_L: db 'load', 13, 10, 0
+msg_rbad: db 'RAMDISK FAIL', 13, 10, 0
 times 4096-($-$$) db 0
