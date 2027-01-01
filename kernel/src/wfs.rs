@@ -1,8 +1,10 @@
-// wfOS x64 内核 · WFS1 只读访问（内存盘在 0x80000）
+// wfOS x64 内核 · WFS1 只读访问（内存盘运行期在 0x2000000）
 // 版权所有 (c) 2026 WenFan_wfcc，保留一切权利。
 pub const MAGIC: u32 = 0x3153_4657;
 const BS: usize = 1024;
 const INODE_SZ: usize = 128;
+pub const DISK: usize = 0x3_0000;
+const MAX_INO: u32 = 4096;
 
 pub struct Wfs {
     base: usize,
@@ -30,10 +32,16 @@ impl Wfs {
     }
 
     fn inode(&self, ino: u32) -> (u16, u32, [u32; 30]) {
+        let mut blks = [0u32; 30];
+        if ino == 0 || ino > MAX_INO {
+            return (0, 0, blks);
+        }
         let o = self.inode_table() + (ino as usize - 1) * INODE_SZ;
+        if o + INODE_SZ > DISK {
+            return (0, 0, blks);
+        }
         let typ = self.u16(o);
         let size = self.u32(o + 4);
-        let mut blks = [0u32; 30];
         for (i, b) in blks.iter_mut().enumerate() {
             *b = self.u32(o + 8 + i * 4);
         }
@@ -49,7 +57,7 @@ impl Wfs {
             if ino == 0 {
                 continue;
             }
-            let nlen = self.u16(o + 6) as usize;
+            let nlen = (self.u16(o + 6) as usize).min(56);
             let nm = unsafe { core::slice::from_raw_parts((self.base + o + 8) as *const u8, nlen) };
             if nm == name.as_bytes() {
                 return Some(ino);
@@ -69,6 +77,9 @@ impl Wfs {
             }
             let src = (blks[b] as usize) * BS + (done % BS);
             let n = (BS - (done % BS)).min(size - done);
+            if src + n > DISK {
+                break;
+            }
             unsafe {
                 core::ptr::copy_nonoverlapping((self.base + src) as *const u8, dst.add(done), n);
             }
@@ -85,7 +96,7 @@ impl Wfs {
             if ino == 0 {
                 continue;
             }
-            let nlen = self.u16(o + 6) as usize;
+            let nlen = (self.u16(o + 6) as usize).min(56);
             let nm = unsafe { core::slice::from_raw_parts((self.base + o + 8) as *const u8, nlen) };
             f(ino, nm);
         }

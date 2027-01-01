@@ -9,6 +9,33 @@ pub const ACC: u32 = 0x0048_C8B0;
 pub const CW: u32 = 16;
 pub const CH: u32 = 16;
 
+pub static mut BPP: u32 = 32;
+
+pub fn set_bpp(b: u32) {
+    unsafe {
+        BPP = if b == 24 || b == 16 { b } else { 32 };
+    }
+}
+
+fn rgb565(c: u32) -> u16 {
+    (((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F)) as u16
+}
+
+unsafe fn putpx(idx: usize, c: u32) {
+    let b = BPP;
+    let fb = CON.fb;
+    if b == 32 {
+        *fb.add(idx / 4) = c;
+    } else if b == 24 {
+        let p = fb as *mut u8;
+        *p.add(idx) = c as u8;
+        *p.add(idx + 1) = (c >> 8) as u8;
+        *p.add(idx + 2) = (c >> 16) as u8;
+    } else {
+        *(fb as *mut u16).add(idx / 2) = rgb565(c);
+    }
+}
+
 pub struct Console {
     pub fb: *mut u32,
     pub pitch: u32,
@@ -33,6 +60,28 @@ pub static mut CON: Console = Console {
     color: FG,
 };
 
+pub fn wipe(color: u32) {
+    unsafe {
+        let c = &*core::ptr::addr_of!(CON);
+        if c.fb.is_null() || c.pitch == 0 {
+            return;
+        }
+        let mut y = 0u32;
+        while y < c.h {
+            let row = (y * c.pitch) as usize;
+            let pb = (BPP / 8) as usize;
+            let mut x = 0u32;
+            while x < c.w {
+                putpx(row + x as usize * pb, color);
+                x += 1;
+            }
+            y += 1;
+        }
+        CON.x = 0;
+        CON.y = 0;
+    }
+}
+
 fn glyph(c: u32) -> Option<&'static [u16; 16]> {
     let t = &GLYPHS;
     let (mut lo, mut hi) = (0usize, t.len());
@@ -54,7 +103,7 @@ pub fn init(fb: *mut u32, w: u32, h: u32, pitch: u32) {
     unsafe {
         let c = &mut *(&raw mut CON);
         c.fb = fb;
-        c.pitch = pitch / 4;
+        c.pitch = pitch;
         c.w = w;
         c.h = h;
         c.cols = w / CW;
@@ -74,11 +123,12 @@ fn fill(x: u32, y: u32, w: u32, h: u32, color: u32) {
         }
         for yy in y..(y + h).min(c.h) {
             for xx in x..(x + w).min(c.w) {
-                *c.fb.add((yy * c.pitch + xx) as usize) = color;
+                putpx((yy * c.pitch) as usize + xx as usize * (BPP / 8) as usize, color);
             }
         }
     }
 }
+
 
 pub fn clear() {
     unsafe {
@@ -93,18 +143,36 @@ pub fn clear() {
 fn scroll() {
     unsafe {
         let c = &*(&raw const CON);
-        let line = CH * c.pitch;
-        let count = (c.h - CH) * c.pitch;
-        core::ptr::copy(c.fb.add(line as usize), c.fb, count as usize);
+        let line = (CH * c.pitch) as usize;
+        let count = ((c.h - CH) * c.pitch) as usize;
+        core::ptr::copy((c.fb as *mut u8).add(line), c.fb as *mut u8, count);
         let m = &mut *(&raw mut CON);
         m.y = c.rows - 1;
         fill(0, m.y * CH, c.w, CH, BG);
     }
 }
 
+pub static mut QUIET: bool = false;
+
+pub fn quiet_on() {
+    unsafe { core::ptr::write_volatile(&raw mut QUIET, true) };
+}
+
+pub fn quiet_off() {
+    unsafe { core::ptr::write_volatile(&raw mut QUIET, false) };
+    unsafe {
+        let c = &mut *(&raw mut CON);
+        c.x = 0;
+        c.y = 0;
+    }
+}
+
 pub fn putc(ch: u8) {
     arch::serial_putc(ch);
     unsafe {
+        if core::ptr::read_volatile(&raw const QUIET) {
+            return;
+        }
         let c = &mut *(&raw mut CON);
         if c.fb.is_null() {
             return;
@@ -141,7 +209,7 @@ fn draw_glyph(px: u32, py: u32, code: u32, color: u32) {
                 if bits & (0x8000 >> bit) != 0 {
                     unsafe {
                         let c = &*(&raw const CON);
-                        *c.fb.add(((py + row as u32) * c.pitch + px + bit) as usize) = color;
+                        putpx(((py + row as u32) * c.pitch) as usize + (px + bit) as usize * (BPP / 8) as usize, color);
                     }
                 }
             }
