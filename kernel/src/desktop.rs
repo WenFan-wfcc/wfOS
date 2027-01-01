@@ -328,6 +328,104 @@ const DICON: usize = 9;
 const DESK: [usize; 9] = [10, 2, 3, 4, 5, 6, 7, 9, 0];
 const KIND_NAMES: [&str; 11] = ["设置", "任务管理器", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "命令行", "文凡安全", "文凡聊天"];
 
+// 桌面图标网格参数（Win11 风格）：
+//   图标 48 + 上内边距 8 + 标签两行 16*2 + 下内边距 8 = 96 -> 格子 96x96。
+// 首格左上角 (8, 8)；列优先：先从上往下填满一列，再换下一列。
+pub const GRID_ICON: i32 = 48;
+pub const GRID_TOP_PAD: i32 = 8;
+pub const GRID_LABEL_LINE: i32 = 16;
+pub const GRID_LABEL_LINES: i32 = 2;
+pub const GRID_BOTTOM_PAD: i32 = 8;
+pub const GRID_CELL: i32 = GRID_ICON + GRID_TOP_PAD + GRID_LABEL_LINE * GRID_LABEL_LINES + GRID_BOTTOM_PAD; // 96
+pub const GRID_MARGIN: i32 = 8;
+static mut GRID_LAST_W: i32 = 0;
+static mut GRID_LAST_H: i32 = 0;
+static mut GRID_LAST_MASK: u32 = 0;
+static mut GRID_DEBUG: bool = false;
+static mut DESK_SEL: i32 = -1;
+static mut DESK_HOV: i32 = -1;
+static mut DRAG_OX: i32 = 0;
+static mut DRAG_OY: i32 = 0;
+static mut LAST_ICON_TICK: u64 = 0;
+static mut LAST_ICON_K: i32 = -1;
+
+fn grid_top() -> i32 { GRID_MARGIN + if unsafe { MAC } { 26 } else { 0 } }
+fn grid_rows(uh: i32) -> i32 {
+    let avail = taskbar_y(uh) - grid_top() - GRID_MARGIN;
+    (avail / GRID_CELL).max(1)
+}
+fn grid_cols(uw: i32) -> i32 { ((uw - GRID_MARGIN * 2) / GRID_CELL).max(1) }
+fn grid_pos(idx: i32, uw: i32, uh: i32) -> (i32, i32) {
+    let rows = grid_rows(uh);
+    let mut idx = idx.max(0);
+    let mut col = idx / rows;
+    let row = idx % rows;
+    let cols = grid_cols(uw);
+    if col >= cols { col = cols - 1; }
+    idx = col * rows + row;
+    let _ = idx;
+    (GRID_MARGIN + col * GRID_CELL, grid_top() + row * GRID_CELL)
+}
+/// 最近格子吸附：输入任意像素点（格子左上角约定），输出格的左上角（格心 = 左上角 + 48）。
+fn grid_snap(px: i32, py: i32, uw: i32, uh: i32) -> (i32, i32) {
+    let rows = grid_rows(uh);
+    let cols = grid_cols(uw);
+    let mut col = ((px - GRID_MARGIN + GRID_CELL / 2) / GRID_CELL).max(0).min(cols - 1);
+    let mut row = ((py - grid_top() + GRID_CELL / 2) / GRID_CELL).max(0).min(rows - 1);
+    // 若右下角剩余不足一整格，退回到能完整容纳格子的最后一行/列
+    while row >= 0 && grid_top() + row * GRID_CELL + GRID_CELL > taskbar_y(uh) - GRID_MARGIN { row -= 1; }
+    if row < 0 { row = 0; }
+    if col < 0 { col = 0; }
+    let _ = (col, row);
+    (GRID_MARGIN + col * GRID_CELL, grid_top() + row * GRID_CELL)
+}
+fn grid_visible(i: usize) -> bool { !(DESK[i] == 10 && !crate::wfa::is_installed(b"wfc.chat")) }
+fn grid_mask() -> u32 { let mut m = 0u32; let mut i = 0; while i < DICON { if grid_visible(i) { m |= 1 << i; } i += 1; } m }
+fn grid_reflow(st: &mut St, uw: i32, uh: i32) {
+    let mut slot = 0i32;
+    let mut i = 0usize;
+    while i < DICON {
+        if grid_visible(i) {
+            let col = slot / grid_rows(uh);
+            let row = slot % grid_rows(uh);
+            let cols = grid_cols(uw);
+            if col < cols {
+                st.ix[i] = GRID_MARGIN + col * GRID_CELL;
+                st.iy[i] = grid_top() + row * GRID_CELL;
+                slot += 1;
+            } else {
+                st.ix[i] = -1000;
+                st.iy[i] = -1000;
+            }
+        }
+        i += 1;
+    }
+    unsafe { GRID_LAST_W = uw; GRID_LAST_H = uh; GRID_LAST_MASK = grid_mask(); }
+}
+fn grid_ensure(st: &mut St, uw: i32, uh: i32) {
+    let m = grid_mask();
+    unsafe {
+        if GRID_LAST_W != uw || GRID_LAST_H != uh || GRID_LAST_MASK != m { grid_reflow(st, uw, uh); }
+    }
+}
+fn grid_overlay(g: &Screen, uw: i32, uh: i32) {
+    let cols = grid_cols(uw);
+    let rows = grid_rows(uh);
+    let c = 0x0097C8F2;
+    let mut col = 0;
+    while col <= cols {
+        let x = GRID_MARGIN + col * GRID_CELL;
+        g.rect(x, grid_top(), 1, rows * GRID_CELL, c);
+        col += 1;
+    }
+    let mut row = 0;
+    while row <= rows {
+        let y = grid_top() + row * GRID_CELL;
+        g.hline(GRID_MARGIN, y, cols * GRID_CELL, c);
+        row += 1;
+    }
+}
+
 struct St {
     mx: i32,
     my: i32,
@@ -549,8 +647,8 @@ static mut ST: St = St {
     dragicon: -1,
     offx: 0,
     offy: 0,
-    ix: [22; 10],
-    iy: [14, 86, 158, 230, 302, 374, 446, 518, 590, 590],
+    ix: [GRID_MARGIN; 10],
+    iy: [GRID_MARGIN; 10],
     dragwin: -1,
     wdx: 0,
     wdy: 0,
@@ -862,6 +960,12 @@ fn kb_byte(sc: u8) {
         if sc == 0x11 && CTRL && ALT && !INST {
             // 自动化/调试：Ctrl+Alt+W 直接打开内置文凡聊天 WFA，进入同一安装向导
             crate::wfa::open_pkg(b"\xE6\x96\x87\xE5\x87\xA1\xE8\x81\x8A\xE5\xA4\xA9-1.0.0.wfa");
+            NEED = true;
+            return;
+        }
+        if sc == 0x22 && CTRL && ALT && !INST {
+            // 调试网格辅助线（默认关闭；Ctrl+Alt+G 切换），便于截图核对格子对齐
+            unsafe { GRID_DEBUG = !GRID_DEBUG; }
             NEED = true;
             return;
         }
@@ -1226,6 +1330,18 @@ fn kb_byte(sc: u8) {
 
 fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
     unsafe {
+        // 外部绝对坐标注入邮箱（QEMU gdbstub / 调试器写入低端保留页 0x30000）：
+        // [0]=cmd(非0生效) [1]=逻辑 x [2]=逻辑 y [3]=按钮位(bit0 左, bit1 右)。
+        let mb = 0x30000 as *const u32;
+        let cmd = core::ptr::read_volatile(mb);
+        if cmd != 0 {
+            let ax = core::ptr::read_volatile(mb.add(1)) as i32;
+            let ay = core::ptr::read_volatile(mb.add(2)) as i32;
+            let btn = core::ptr::read_volatile(mb.add(3));
+            core::ptr::write_volatile(mb as *mut u32, 0);
+            let st = &*(&raw const ST);
+            return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0));
+        }
         while inb(0x64) & 1 != 0 {
             let st = inb(0x64);
             let b = inb(0x60);
@@ -1737,27 +1853,115 @@ fn pc_icon(g: &Screen, x: i32, y: i32) {
     g.rect(sx + 6, sy + 22, 12, 2, 0x008FB9EA);
 }
 
-fn icons(g: &Screen, st: &St) {
+static mut ICON_TMP: [u32; 80 * 80] = [0; 80 * 80];
+
+// 把原 80x80 矢量图标渲染到临时缓冲，再裁出 56x56 图标块并缩放成 48x48，保证格内图标尺寸一致。
+fn glyph48(g: &Screen, k: usize, x: i32, y: i32) {
+    unsafe {
+        let bgc = g.get(x + 24, y + 24);
+        let t = &mut *(&raw mut ICON_TMP);
+        let mut q = 0usize;
+        while q < t.len() { t[q] = bgc; q += 1; }
+        let tmp = Screen {
+            fb: t.as_mut_ptr(), w: 80, h: 80, pitch: 320, bpp: 32, pb: 4, s: 1,
+            cx0: Cell::new(0), cy0: Cell::new(0), cx1: Cell::new(0), cy1: Cell::new(0),
+        };
+        tmp.clip_all();
+        if k == 2 { pc_icon(&tmp, 0, 0); } else { glyph(&tmp, k, 0, 0); }
+        let mut dy = 0;
+        while dy < GRID_ICON {
+            let sy = 6 + dy * 56 / GRID_ICON;
+            let mut dx = 0;
+            while dx < GRID_ICON {
+                let sx = 12 + dx * 56 / GRID_ICON;
+                g.put(x + dx, y + dy, t[(sy * 80 + sx) as usize]);
+                dx += 1;
+            }
+            dy += 1;
+        }
+    }
+}
+
+fn icon_next(t: &str, i: usize) -> usize {
+    let b = t.as_bytes();
+    let mut j = i + 1;
+    while j < b.len() && (b[j] & 0xC0) == 0x80 { j += 1; }
+    j.min(b.len())
+}
+
+fn icon_label(g: &Screen, x: i32, y: i32, w: i32, t: &str) {
+    let maxw = w - 4;
+    if g.text_width(t) <= maxw {
+        g.text_center(x, w, y + GRID_LABEL_LINE / 2, t, FG);
+        return;
+    }
+    let mut split = 0usize;
+    let mut i = 0usize;
+    while i < t.len() {
+        let j = icon_next(t, i);
+        if g.text_width(&t[..j]) > maxw { break; }
+        split = j; i = j;
+    }
+    if split == 0 { split = icon_next(t, 0); }
+    let line1 = &t[..split];
+    g.text_center(x, w, y, line1, FG);
+    let rest = &t[split..];
+    let ell = "…";
+    if rest.is_empty() { return; }
+    if g.text_width(rest) <= maxw {
+        g.text_center(x, w, y + GRID_LABEL_LINE, rest, FG);
+        return;
+    }
+    let ew = g.text_width(ell);
+    let mut end = 0usize;
+    let mut i2 = 0usize;
+    while i2 < rest.len() {
+        let j = icon_next(rest, i2);
+        if g.text_width(&rest[..j]) + ew > maxw { break; }
+        end = j; i2 = j;
+    }
+    let pre = &rest[..end];
+    let pw = g.text_width(pre);
+    let sx = x + (w - pw - ew) / 2;
+    g.text(sx, y + GRID_LABEL_LINE, pre, FG);
+    g.text(sx + pw, y + GRID_LABEL_LINE, ell, FG);
+}
+
+fn draw_icon_cell(g: &Screen, uw: i32, uh: i32, st: &St, i: usize, hover: bool) {
     let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置"];
+    let (x, y) = (st.ix[i], st.iy[i]);
+    if x < -500 { return; }
+    // 只重画这一格背景（含渐变与网格线），不整屏刷
+    let (t0, b0, _n) = WPS[(st.wp as usize).min(3)];
+    let mut yy = y;
+    while yy < y + GRID_CELL {
+        let t = yy as u32 * 255 / uh.max(1) as u32;
+        g.hline(x, yy, GRID_CELL, lerp(t0, b0, t));
+        yy += 1;
+    }
+    if st.wp == 0 {
+        let mut gx = ((x + 63) / 64) * 64;
+        while gx < x + GRID_CELL { g.rect(gx, y, 1, GRID_CELL, GRID); gx += 64; }
+        let mut gy = ((y + 63) / 64) * 64;
+        while gy < y + GRID_CELL { g.hline(x, gy, GRID_CELL, GRID); gy += 64; }
+    }
+    let sel = unsafe { DESK_SEL == DESK[i] as i32 };
+    if hover || sel {
+        // 高亮严格限制在格内 2px 内缩，不越界到相邻格
+        g.round(x + 2, y + 2, GRID_CELL - 4, GRID_CELL - 4, 10, if sel { 0x00D7E9FA } else { HOT });
+    }
+    glyph48(g, DESK[i], x + (GRID_CELL - GRID_ICON) / 2, y + GRID_TOP_PAD);
+    icon_label(g, x, y + GRID_TOP_PAD + GRID_ICON, GRID_CELL, names[i]);
+}
+
+fn icons(g: &Screen, st: &St) {
+    unsafe { DESK_HOV = -1; }
     let mut i = 0;
     while i < DICON {
-        if DESK[i] == 10 && !crate::wfa::is_installed(b"wfc.chat") {
-            i += 1;
-            continue;
-        }
-        let (x, mut y) = (st.ix[i], st.iy[i]);
-        if unsafe { MAC } {
-            y += 26;
-        }
-        if hit(x - 4, y - 4, 88, 90, st.mx, st.my) {
-            g.round(x, y, 80, 76, 8, HOT);
-        }
-        if DESK[i] == 2 {
-            pc_icon(g, x + 6, y);
-        } else {
-            glyph(g, DESK[i], x + 6, y);
-        }
-        g.text_center(x, 80, y + 64, names[i], FG);
+        if !grid_visible(i) { i += 1; continue; }
+        let hov = hit(st.ix[i], st.iy[i], GRID_CELL, GRID_CELL, st.mx, st.my);
+        if hov { unsafe { DESK_HOV = DESK[i] as i32; } }
+        draw_icon_cell(g, g.w / g.s, g.h / g.s, st, i, hov);
         i += 1;
     }
 }
@@ -3756,6 +3960,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     st.start = false;
     st.eula = true;
     st.welcome = true;
+    grid_ensure(st, uw, uh);
     unsafe {
         INST = crate::DISK_N > 0;
         crate::console::puts("[inst] disk_n=");
@@ -3778,9 +3983,19 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     let mut last_full = unsafe { crate::arch::TICKS };
     loop {
         tick += 1;
+        grid_ensure(st, uw, uh);
         let mut full = false;
         let mut cur = false;
         while let Some((dx, dy, l, r)) = mouse_poll() {
+            let nbtn_before = st.nbtn;
+            let di_before = st.dragicon;
+            let mut oi = usize::MAX;
+            let mut ox = 0;
+            let mut oy = 0;
+            if di_before >= 0 {
+                let mut q = 0usize;
+                while q < DICON { if DESK[q] as i32 == di_before { oi = q; ox = st.ix[q]; oy = st.iy[q]; break; } q += 1; }
+            }
             let nx = (st.mx + dx).max(0).min(uw - 1);
             let ny = (st.my + dy).max(0).min(uh - 1);
             st.mx = nx;
@@ -3802,7 +4017,41 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                 re = true;
             }
             st.left = l;
-            if re {
+            // 图标拖拽/选中只重画“旧格 + 新格”，不整屏刷；拖到任务栏生成快捷方式时才整屏刷新任务栏
+            let mut partial = false;
+            let now_drag = st.dragicon >= 0;
+            if di_before >= 0 || now_drag {
+                if oi == usize::MAX && now_drag {
+                    let mut q = 0usize;
+                    while q < DICON { if DESK[q] as i32 == st.dragicon { oi = q; ox = st.ix[q]; oy = st.iy[q]; break; } q += 1; }
+                }
+                if oi != usize::MAX {
+                    let nx2 = st.ix[oi];
+                    let ny2 = st.iy[oi];
+                    let to_taskbar = di_before >= 0 && !now_drag && st.my >= taskbar_y(uh) - 10;
+                    if nbtn_before != st.nbtn || to_taskbar {
+                        full = true;
+                    } else {
+                        let logical_w = g.w / g.s;
+                        let logical_h = g.h / g.s;
+                        // 先把旧格与新格全部重画（含因交换落到旧格的图标）
+                        let mut q = 0usize;
+                        while q < DICON {
+                            if grid_visible(q) && ((st.ix[q] == ox && st.iy[q] == oy) || (st.ix[q] == nx2 && st.iy[q] == ny2)) {
+                                let hov = hit(st.ix[q], st.iy[q], GRID_CELL, GRID_CELL, st.mx, st.my);
+                                draw_icon_cell(&g, logical_w, logical_h, st, q, hov);
+                            }
+                            q += 1;
+                        }
+                        unsafe {
+                            present_rect(&g, ox, oy, GRID_CELL, GRID_CELL);
+                            if nx2 != ox || ny2 != oy { present_rect(&g, nx2, ny2, GRID_CELL, GRID_CELL); }
+                        }
+                        partial = true;
+                    }
+                }
+            }
+            if re && !partial {
                 full = true;
             } else if dx != 0 || dy != 0 {
                 cur = true;
@@ -3908,8 +4157,9 @@ fn rclick(uw: i32, uh: i32, st: &mut St) {
     st.rk = -1;
     let mut i = 0;
     while i < DICON {
-        if hit(st.ix[i], st.iy[i], 80, 76, mx, my) {
+        if grid_visible(i) && hit(st.ix[i], st.iy[i], GRID_CELL, GRID_CELL, mx, my) {
             st.rk = DESK[i] as i32;
+            unsafe { DESK_SEL = DESK[i] as i32; }
         }
         i += 1;
     }
@@ -4363,19 +4613,25 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
             i += 1;
             continue;
         }
-        let (x, mut y) = (st.ix[i], st.iy[i]);
-        if unsafe { MAC } {
-            y += 26;
-        }
-        if hit(x - 4, y - 4, 88, 90, mx, my) {
+        let (x, y) = (st.ix[i], st.iy[i]);
+        if hit(x, y, GRID_CELL, GRID_CELL, mx, my) {
+            let k = DESK[i] as i32;
+            unsafe { DESK_SEL = k; DRAG_OX = x; DRAG_OY = y; }
+            let now = unsafe { crate::arch::TICKS };
+            let dbl = unsafe { LAST_ICON_K == k && now.saturating_sub(LAST_ICON_TICK) <= 45 };
+            unsafe { LAST_ICON_K = k; LAST_ICON_TICK = now; }
             st.dragicon = DESK[i] as i32;
             st.offx = mx - x;
             st.offy = my - y;
-            open_win(uw, uh, st, DESK[i]);
+            if dbl {
+                unsafe { LAST_ICON_K = -1; }
+                open_win(uw, uh, st, DESK[i]);
+            }
             return;
         }
         i += 1;
     }
+    unsafe { DESK_SEL = -1; }
     let mut k = 10i32;
     while k >= 0 {
         let kk = k as usize;
@@ -4470,8 +4726,14 @@ fn drop_drag(uw: i32, uh: i32, st: &mut St) {
             i += 1;
         }
         if i < DICON {
-            st.ix[i] = 22;
-            st.iy[i] = 18 + i as i32 * 82;
+            if st.my >= ty - 10 {
+                st.ix[i] = unsafe { DRAG_OX };
+                st.iy[i] = unsafe { DRAG_OY };
+            } else {
+                let (sx, sy) = grid_snap(st.ix[i], st.iy[i], uw, uh);
+                st.ix[i] = sx;
+                st.iy[i] = sy;
+            }
         }
     }
     st.dragbtn = -1;
@@ -4488,8 +4750,22 @@ fn drag(uw: i32, uh: i32, st: &mut St) {
         if i >= DICON {
             return;
         }
-        st.ix[i] = (st.mx - st.offx).max(0).min(uw - 84);
-        st.iy[i] = (st.my - st.offy).max(0).min(taskbar_y(uh) - 78);
+        let oldx = st.ix[i];
+        let oldy = st.iy[i];
+        let (gx, gy) = grid_snap(st.mx - st.offx, st.my - st.offy, uw, uh);
+        if gx != oldx || gy != oldy {
+            // 目标格已有别的图标：交换两格，保证任意时刻不重叠
+            let mut j = 0usize;
+            while j < DICON {
+                if j != i && grid_visible(j) && st.ix[j] == gx && st.iy[j] == gy {
+                    st.ix[j] = oldx;
+                    st.iy[j] = oldy;
+                }
+                j += 1;
+            }
+            st.ix[i] = gx;
+            st.iy[i] = gy;
+        }
         return;
     }
     if st.dragbtn >= 0 {
@@ -4621,6 +4897,8 @@ fn search_panel(g: &Screen, uw: i32, uh: i32) {
 }
 
 fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
+    // 整帧重绘时背景已重建，旧光标无需再回填；否则会把旧位置保存的背景块贴到新帧上形成残影。
+    unsafe { CPX = -1; }
     if dev_open() {
         g.clip_all();
         dev_plan(g, uw, uh);
@@ -4661,6 +4939,9 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
         return;
     }
     bg(g, uw, uh, st.wp);
+    if unsafe { GRID_DEBUG } {
+        grid_overlay(g, uw, uh);
+    }
     if unsafe { MAC } {
         macbar(g, uw, st);
     }
