@@ -1,31 +1,32 @@
-# wfOS 用户协议
+# 文凡 OS 用户协议 v2 / End User License Agreement v2
 
-**协议版本：v1（首版）**
-适用版本：wfOS x64 非正式版
-著作权：WenFan_wfcc
+一、本系统为非正式版，功能仍在开发中，可能存在隐性缺陷。
+
+二、本系统由个人维护，可能存在未知 bug，请自行承担使用风险并做好数据备份。
+
+三、源码依据《文凡源码公开许可 2.0（WFSAL-2.0）》公开：源码只供阅读，不构成开源许可。
+禁止任何商业使用；禁止任何修改，包括非商业修改；禁止再分发。详见 LICENSE 与 LICENSE.zh.txt。
+
+四、允许个人非商业地安装并运行未经修改的官方发行版。
+
+五、正式版发布后本协议将同步修订，届时以最新版本为准。
+
+六、点击同意，即代表已同意本系统的所有协议，之后更新将不再提示；如不同意本协议，请不要使用本系统。
+
+著作权 WenFan_wfcc (c) 2026，保留一切权利。
 
 ---
 
-## 一、非正式版声明
+1. This system is a pre-release build; features are still under development and hidden defects may exist.
 
-1. 本系统当前为**非正式版**，属于开发预览阶段，可能存在隐性缺陷（隐藏 bug）。
-2. 正式版发布后，本协议将同步修订，届时以最新版本为准。
-3. 请在使用前自行备份重要数据，非正式版不对数据安全作承诺。
+2. This system is maintained by an individual and may contain unknown bugs. Use it at your own risk and keep your data backed up.
 
-## 二、使用许可
+3. The source code is published under the WenFan Source-Available License 2.0 (WFSAL-2.0): source is published for reading only and is not open source. Commercial use is prohibited; modification of any kind, including non-commercial modification, is prohibited; redistribution is prohibited. See LICENSE and LICENSE.zh.txt.
 
-1. 本系统可自由安装、复制与分发，请保留著作权标识与协议原文。
-2. 本系统采用 **MIT-NC** 许可协议：以 MIT 为基础，附加两项限制——**禁止任何商业使用**；**禁止 Anthropic 的所有使用**（含 Claude 全系列及 Anthropic API，涵盖训练、微调、评测、推理调用等一切形式）。
-3. 本系统的全部知识产权归 WenFan_wfcc 所有，协议解释权归作者。
+4. Personal, non-commercial installation and running of an unmodified official release is permitted.
 
-## 三、免责
+5. This agreement will be revised together with the official release; the latest version prevails.
 
-本系统按"原样"提供，不附带任何担保。因使用本系统造成的直接或间接损失，作者不承担责任。
+6. Clicking agree means you accept all terms of this system and later updates will not prompt again. If you disagree, do not use this system.
 
-## 四、版本记录
-
-| 版本 | 日期 | 说明 |
-| --- | --- | --- |
-| v1 | 2026-12 | 首版：非正式版声明、MIT-NC 许可、免责条款 |
-
-协议全文历史：https://github.com/WenFan-wfcc/wfOS-EULA
+Copyright WenFan_wfcc (c) 2026. All rights reserved.
