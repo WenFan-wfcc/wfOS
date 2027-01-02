@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文凡 OS 2.2 · 云端下载</title>
+<style>
+  :root { --bg:#0b1020; --card:#151b30; --text:#e8ecf8; --muted:#93a0c4; --accent:#5b8cff; --ok:#3ddc97; --warn:#ffb454; --line:#26304e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:radial-gradient(1200px 600px at 20% -10%, #1b2a5c 0%, var(--bg) 55%); color:var(--text); line-height:1.65; }
+  .wrap { max-width:920px; margin:0 auto; padding:48px 22px 64px; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; letter-spacing:.02em; }
+  .badge.pre { background:rgba(255,180,84,.15); color:var(--warn); border:1px solid rgba(255,180,84,.35); }
+  .badge.ok { background:rgba(61,220,151,.12); color:var(--ok); border:1px solid rgba(61,220,151,.3); }
+  h1 { font-size:36px; margin:14px 0 8px; letter-spacing:.01em; }
+  h2 { font-size:20px; margin:38px 0 12px; }
+  p.lead { color:var(--muted); margin:0 0 22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin:14px 0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:720px){ .grid { grid-template-columns:1fr; } }
+  a.btn { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; padding:10px 16px; border-radius:9px; font-weight:600; margin-top:10px; }
+  a.btn.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  code { background:#0c1224; border:1px solid var(--line); padding:2px 6px; border-radius:6px; font-size:13px; word-break:break-all; }
+  pre { background:#0c1224; border:1px solid var(--line); padding:12px 14px; border-radius:10px; overflow:auto; font-size:13px; }
+  .hash { font-family:ui-monospace,Consolas,monospace; font-size:12px; color:#b9c6ea; word-break:break-all; }
+  ul { margin:8px 0 0; padding-left:20px; }
+  li { margin:4px 0; }
+  .muted { color:var(--muted); }
+  .ok { color:var(--ok); } .warn { color:var(--warn); }
+  footer { margin-top:44px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:18px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; }
+  .kv div:nth-child(odd){ color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="badge pre">预发布 · 2.2 开发线 · 目标未全部完成</span>
+  <h1>文凡 OS（wfOS）x64</h1>
+  <p class="lead">从引导扇区写到桌面的 64 位操作系统。本页由云端服务器提供镜像与交接包下载；最新版本同时发布在 GitHub Release。</p>
+  <a class="btn" href="https://pay.mcwfcc.win/">支持 wfOS · 赞助与网盘扩容</a>
+
+  <div class="card" style="border-color:rgba(91,140,255,.45)">
+    <h2 style="margin-top:0">支持 wfOS · 爱发电</h2>
+    <p style="margin:0 0 4px">这个项目由一个人独立开发，云服务器约 US$5/月。如果你觉得它有意思，欢迎通过爱发电赞助，让它继续更新。</p>
+    <a class="btn" href="https://ifdian.net/a/wfccpan" target="_blank" rel="noopener">打开爱发电主页 →</a>
+    <a class="btn ghost" href="https://ifdian.net/a/wfccpan/plan" target="_blank" rel="noopener">查看赞助档位</a>
+    <a class="btn ghost" href="https://space.bilibili.com/3546867283528001" target="_blank" rel="noopener">B 站主页</a>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2 style="margin-top:0">系统镜像</h2>
+      <div class="kv">
+        <div>文件</div><div><code>wfos-2.2-20270103.iso</code></div>
+        <div>大小</div><div>2,934,784 B</div>
+        <div>版本</div><div>2.2 开发线 · 2027-01-03 构建（main <code>579cfbb</code> 及之后）</div>
+        <div>SHA-256</div><div class="hash">7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160</div>
+      </div>
+      <a class="btn" href="/wfos-2.2-20270103.iso">下载 ISO</a>
+      <a class="btn ghost" href="/wfos-2.2-20270103.iso.sha256">校验文件</a>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">交接包</h2>
+      <div class="kv">
+        <div>文件</div><div><code>handoff-2.2-20270103.zip</code></div>
+        <div>大小</div><div>12,908,549 B</div>
+        <div>内容</div><div>源码快照、文档、证据、ISO、测试脚本</div>
+        <div>SHA-256</div><div class="hash">05a836045d7d3a7441db6f978e5b0d1754dcba664ec04d4176ac8fc9349526d9</div>
+      </div>
+      <a class="btn" href="/handoff-2.2-20270103.zip">下载交接包</a>
+      <a class="btn ghost" href="/handoff-2.2-20270103.zip.sha256">校验文件</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">启动与校验</h2>
+    <pre># 校验下载
+sha256sum -c wfos-2.2-20270103.iso.sha256
+
+# QEMU 启动（SeaBIOS）
+qemu-system-x86_64 -m 512 -cdrom wfos-2.2-20270103.iso -boot d -vga std
+
+# 可选：1MB 配置盘（保存设置/记事本/用户文件/WFA/可选模块）
+qemu-system-x86_64 -m 512 -cdrom wfos-2.2-20270103.iso -boot d -vga std \
+  -drive file=cfg.img,format=raw,if=ide,index=0,media=disk
+
+# 可选：Intel HDA 提示音录制
+qemu-system-x86_64 -m 512 -cdrom wfos-2.2-20270103.iso -boot d -display none -vga std \
+  -audiodev wav,id=snd0,path=hda-out.wav \
+  -device intel-hda,id=hda -device hda-output,audiodev=snd0,bus=hda.0</pre>
+    <p class="muted" style="margin-bottom:0">在 QEMU 7.2.22 上通过 SeaBIOS 与 OVMF 冒烟；UEFI 路径校验 owner 镜像签名与 img_ver，BIOS 路径默认打印 <code>allow-unsigned-bios</code> 告警（可用 <code>WFOS_REQUIRE_UEFI=1</code> 构建为拒绝）；BIOS 路径本身无镜像验签。</p>
+  </div>
+
+  <h2>已在 QEMU 实测</h2>
+  <div class="card">
+    <ul>
+      <li><span class="ok">✔</span> 配置盘 v3 + WFA 包体持久化（提交式更新、坏槽跳过、gen 选择、第 6 暂存槽）、NVMe 配置盘、配置盘自动排除安装器候选。</li>
+      <li><span class="ok">✔</span> UHCI + HID 键鼠（含两级 Hub）、<b>xHCI</b> 根端口 HID 键鼠（含 Link TRB 环回绕）；PS/2 回退。</li>
+      <li><span class="ok">✔</span> Intel HDA 音频（启动三音提示、音量/静音设置并持久化到 LBA4/5 双副本，主副本损坏回退）。</li>
+      <li><span class="ok">✔</span> ACPI/PCI、e1000 网络、内置 TLS 1.2 客户端（真实 Cloudflare 证书链/通配符 SAN 修复）、WFO <code>wfo://live</code> 在线拉取。</li>
+      <li><span class="ok">✔</span> WFS1 内存盘可写（create/remove/readback）+ 配置盘用户文本文件持久化（<code>note.txt</code>、shell <code>wls/wnew/wcat/wrm</code>）；记事本/计算器/WFO/文凡 Office/图片查看器/3D 演示/文凡安全。</li>
+      <li><span class="ok">✔</span> 可选命令行安装与安装状态持久化（LBA6/7 双副本）；owner 签名信任链、UEFI 验签 + img_ver 防回滚；BIOS 严格策略构建可拒绝未验签路径。</li>
+    </ul>
+  </div>
+
+  <h2>如实边界（未完成，勿误认为已支持）</h2>
+  <div class="card">
+    <ul>
+      <li><span class="warn">✘</span> 微信 / QQ / WPS / 钉钉 / 抖音仍<b>不能运行</b>；仅实载记录过抖音官方下载器 PE32 失败点（162 个未实现导入/32位兼容层不足），未镜像或分发官方安装包。</li>
+      <li><span class="warn">✘</span> 无 EHCI；xHCI 无 Hub/复合设备/热插拔/等时/USB3，命令/控制环回绕未单独压测；HDA 无录音/实际中断/通用 codec；WiFi/GPU 未接入；真实硬件/VMware 未验证。</li>
+      <li><span class="warn">✘</span> WFS 用户文件仅 ASCII 文本（≤32KB、最多 8 个），无子目录/权限/时间戳/加密签名；配置盘裸扇区无全盘事务；WFA 第 6 暂存槽需≥1298扇区，小盘/6槽全满仍可能同槽覆盖。</li>
+      <li><span class="warn">✘</span> BIOS 路径无镜像验签（默认仅告警，可用 WFOS_REQUIRE_UEFI=1 拒绝）；UEFI 引导器未走 Secure Boot；无 TPM/度量/吊销/密钥轮换；TLS 仍为 SOFT=1（不强制信任锚，无 TLS1.3/OCSP/CT/HSTS）。</li>
+      <li><span class="warn">✘</span> 可选 shell 仅持久化安装位图（不持久化 Dock/壁纸下载/当前 shell）；TLS/WFO live/部分 UI 行为仅 QEMU 实测。</li>
+    </ul>
+    <p class="muted" style="margin:12px 0 0">逐项说明与证据索引：仓库 <code>docs/2.2-交付与边界.md</code>、<code>docs/evidence-*</code>。本构建的完整证据已收入交接包。</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">源码与发布</h2>
+    <p style="margin:0 0 8px">GitHub：<a href="https://github.com/WenFan-wfcc/wfOS" style="color:#8fb0ff">WenFan-wfcc/wfOS</a> · Release：<a href="https://github.com/WenFan-wfcc/wfOS/releases/tag/v2.2.0" style="color:#8fb0ff">v2.2.0（预发布）</a> · 边界清单：<a href="/2.2-boundaries.md" style="color:#8fb0ff">2.2-交付与边界.md</a></p>
+    <p class="muted" style="margin:0">密码/令牌/owner 私钥均不在本页与下载包内；本页仅提供公开构建产物与真实边界说明。</p>
+  </div>
+
+  <footer>wfOS 2.2 云端发布页 · 托管于 Debian 12 云服务器 · 镜像与交接包以 SHA-256 为准。最新交接包/镜像更新以文件时间为准。 · <a href="https://ht.mcwfcc.win/" style="color:#8fb0ff">管理后台（仅主人）</a></footer>
+</div>
+</body>
+</html>

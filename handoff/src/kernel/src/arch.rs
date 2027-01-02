@@ -87,6 +87,7 @@ pub const KSTACK_BASE: u64 = 0x0178_0000;
 
 extern "C" {
     fn isr_timer_stub();
+    fn isr_irq_stub();
     fn isr_syscall_stub();
     fn isr_fault_stub();
     fn isr_syscall32_stub();
@@ -155,6 +156,23 @@ pub unsafe fn init() {
     outb(0x40, (div & 0xFF) as u8);
     outb(0x40, (div >> 8) as u8);
     asm!("sti", options(nomem, nostack));
+}
+
+/// 为 HDA PCI 中断线安装向量并解除 PIC 屏蔽（IRQ<8 主片，IRQ>=8 从片并开放级联 IRQ2）。
+pub fn enable_irq_line(irq: u8) {
+    unsafe {
+        if irq < 8 {
+            set_gate(0x20 + irq as usize, isr_irq_stub as u64, 0);
+            let m = inb(0x21);
+            outb(0x21, m & !(1u8 << irq) & !(1u8 << 2));
+        } else if irq < 16 {
+            set_gate(0x20 + irq as usize, isr_irq_stub as u64, 0);
+            let mm = inb(0x21);
+            outb(0x21, mm & !(1u8 << 2));
+            let ms = inb(0xA1);
+            outb(0xA1, ms & !(1u8 << (irq - 8)));
+        }
+    }
 }
 
 pub unsafe fn compat_enter() {

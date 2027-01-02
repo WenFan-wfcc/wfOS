@@ -1,0 +1,10 @@
+GitHub Release v2.2.0 (prerelease) release_id=507368661
+name: 文凡 OS 2.2 开发线（2027-01-03 构建）· 预发布
+assets (replaced old 4 assets):
+  wfos-2.2-20270103.iso          2934784 B  sha256 7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160
+  wfos-2.2-20270103.iso.sha256   88 B
+  handoff-2.2-20270103.zip       12.87 MB（最终 SHA-256 见下载站 /handoff-2.2-20270103.zip.sha256 与 Release 资产）
+  handoff-2.2-20270103.zip.sha256 91 B
+Download site: http://64.176.222.138/wfos-2.2-20270103.iso / /handoff-2.2-20270103.zip
+Evidence files: site-head.txt (curl -I), site-sha256-check.txt (sha256sum -c OK).
+No token/private key stored in this evidence.

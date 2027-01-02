@@ -5,8 +5,8 @@
 ## 权威数字
 
 - main：`579cfbb` 之后最新提交（GitHub `WenFan-wfcc/wfOS`，已推送；本包为源码快照）。
-- 最终 ISO：`dist/wfos-x64.iso`，2,934,784 B，sha256 `7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160`。
-- kernel.bin：625,648 B，sha256 `28180faa24132bfaa4a8c8567582acc0ab4826d2800043eff49a2b6f921ebbfe`；WFS 内存盘：131,072 B（128 块×1024B）。
+- 最终 ISO：`dist/wfos-x64.iso`，2,934,784 B，sha256 `bfc13b37c0c37161b6ad4d4f83a32ad46606f9652c35df534eb7781aa2d2df96`。
+- kernel.bin：626,368 B，sha256 `6df3cda861940aa71a2d024e31ea2c66728c7145d2a08d01b385d8e1165cf4a2`；WFS 内存盘：131,072 B（128 块×1024B）。
 - 内核装载 `0x100000`；页表 `0x2000000`；内存盘 `0x2100000`；页池 `0x5000000` 起；`.bigbss` `0xE00000`。
 - 显示：SeaBIOS 2560×1600（QEMU -vga std 默认），OVMF 自动最大 32bpp；桌面双缓冲默认开启。
 - 内置驱动 8 项 / 规划 2 项（WiFi、GPU）：`[drv] builtin=8 planned=2 owner_sig=1`。

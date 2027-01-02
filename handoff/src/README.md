@@ -6,10 +6,11 @@
 
 ## 2.2 当前状态（重要）
 
-- **最新构建（2027-01-03）**：`build/out/wfos-x64.iso`，2,934,784 B，sha256 `7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160`；`kernel.bin` 625,648 B，sha256 `28180faa24132bfaa4a8c8567582acc0ab4826d2800043eff49a2b6f921ebbfe`；WFS 内存盘 131,072 B；对应 `main` 当前提交（见 `git log`/GitHub）。
-- **已完成且实测**：配置盘 v3 + WFA 包体槽（第 6 暂存槽 / 提交式更新 / 损坏槽跳过与 gen 选择）+ NVMe 配置盘；UHCI（含两级 Hub）与 **xHCI** 根端口 HID 键鼠（含环队列 Link TRB 回绕）；Intel HDA 音频（启动三音提示、音量/静音设置并持久化到配置盘 LBA4/5 双副本）；e1000/RTL8139 网络、内置 TLS 1.2 客户端与 `wfo://live` 在线拉取；WFS 内存盘可写（create/remove/readback）+ 配置盘用户文本文件持久化（`note.txt`、`wls/wnew/wcat/wrm`）+ 可选 shell 安装状态持久化；WFO 浏览器、计算器、记事本、文凡 Office、图片查看器、3D 演示、文凡安全等；owner 签名信任链（WFA/驱动/商店/镜像）与 UEFI 验签 + img_ver 防回滚；`WFOS_REQUIRE_UEFI=1` 可拒绝未验签 BIOS 路径。
+- **最新构建（2027-01-03）**：`build/out/wfos-x64.iso`，2,934,784 B，sha256 `bfc13b37c0c37161b6ad4d4f83a32ad46606f9652c35df534eb7781aa2d2df96`；`kernel.bin` 626,368 B，sha256 `6df3cda861940aa71a2d024e31ea2c66728c7145d2a08d01b385d8e1165cf4a2`；WFS 内存盘 131,072 B；对应 `main` 当前提交（见 `git log`/GitHub）。
+- **已完成且实测**：配置盘 v3 + WFA 包体槽（第 6 暂存槽 / 提交式更新 / 损坏槽跳过与 gen 选择）+ NVMe 配置盘；UHCI（含两级 Hub）与 **xHCI** 根端口 HID 键鼠（含环队列 Link TRB 回绕）；Intel HDA 音频（实际 PCI IRQ 11 流完成中断、启动三音提示、音量/静音设置并持久化到配置盘 LBA4/5 双副本）；e1000/RTL8139 网络、内置 TLS 1.2 客户端与 `wfo://live` 在线拉取；WFS 内存盘可写（create/remove/readback）+ 配置盘用户文本文件持久化（`note.txt`、`wls/wnew/wcat/wrm`）+ 可选 shell 安装状态持久化；WFO 浏览器、计算器、记事本、文凡 Office、图片查看器、3D 演示、文凡安全等；owner 签名信任链（WFA/驱动/商店/镜像）与 UEFI 验签 + img_ver 防回滚；`WFOS_REQUIRE_UEFI=1` 可拒绝未验签 BIOS 路径。
 - **未完成（不要当成已支持）**：微信/QQ/WPS/钉钉/抖音**仅记录官方下载器加载失败点，仍不能运行**；HDA 无录音/实际中断/通用 codec；EHCI、USB Hub/xHCI 复合设备/热插拔/等时/USB3 未做；BIOS 路径无镜像验签/TPM/Secure Boot/吊销；xHCI 命令/控制环回绕已共用实现但未单独压测；可选 shell 仅会话内安装状态持久化（Dock/壁纸下载状态未持久化）；真实硬件/VMware 未验证。
-- 逐项清单与证据索引：[docs/2.2-交付与边界.md](docs/2.2-交付与边界.md)。最新下载站/交接包：<https://64.176.222.138/>；交接包在仓库 `handoff/` 与 Releases。
+- **发布（2027-01-03）**：最新构建（含 HDA 实际 IRQ 11 中断）已同步到下载站 `http://64.176.222.138/`（ISO `wfos-2.2-20270103.iso`、交接包 `handoff-2.2-20270103.zip`）与 GitHub Release `v2.2.0` 预发布资产；下载站首页与 `docs/2.2-交付与边界.md` 已同步最新功能/边界。
+- 逐项清单与证据索引：[docs/2.2-交付与边界.md](docs/2.2-交付与边界.md)。交接包在仓库 `handoff/` 与 Releases。
 
 ## 支持 wfOS（爱发电 / B 站）
 

@@ -1,0 +1,11 @@
+HTTP/1.1 200 OK
+Server: nginx/1.22.1
+Date: Sat, 02 Jan 2027 17:38:12 GMT
+Content-Type: application/zip
+Content-Length: 12908549
+Last-Modified: Sat, 02 Jan 2027 17:37:56 GMT
+Connection: keep-alive
+ETag: "6b3935f4-c4f805"
+X-Content-Type-Options: nosniff
+Accept-Ranges: bytes
+

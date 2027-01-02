@@ -1,0 +1,2 @@
+seabios frames 26461 rate 44100 ch 2 sw 2 peak 11980 rms 6290.0 dur 0.6
+ovmf frames 26491 rate 44100 ch 2 sw 2 peak 11980 rms 6286.4 dur 0.601
