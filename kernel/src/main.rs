@@ -154,6 +154,29 @@ fn probe_disk() {
             return;
         }
     };
+    // 配置盘自动排除：带 WFCFG 魔数，或全零且 ≤4096 扇区的小盘，不列为安装候选。
+    let mut b0 = [0u8; 512];
+    let mut blank = ata::read(&d, 0, &mut b0);
+    if blank {
+        let mut i = 0usize;
+        while i < 512 {
+            if b0[i] != 0 { blank = false; break; }
+            i += 1;
+        }
+    }
+    let is_cfg = &b0[0..8] == b"WFCFG001" || (blank && d.sectors > 0 && d.sectors <= 4096);
+    if is_cfg {
+        console::puts("[disk] kind=");
+        console::puts(match d.kind {
+            ata::Kind::Sata => "sata",
+            ata::Kind::Nvme => "nvme",
+            _ => "ide",
+        });
+        console::puts(" sectors=");
+        put_num(d.sectors);
+        console::puts(" config-disk excluded from installer\n");
+        return;
+    }
     let lay = ata::layout(&d);
     unsafe {
         DISK_N = 1;

@@ -23,6 +23,7 @@ const OFF_WFA: usize = 84;
 const WFA_ENTRY: usize = 76;
 const MAX_WFA: usize = 5;
 const OFF_SUM3: usize = 464;
+const CFG_LBA_BACKUP: u64 = 3;
 
 // 记事本独立存储扇区（配置盘 LBA1 主副本 + LBA2 备份副本；避开 LBA0 配置扇区与 LBA16 起 WFA 区）
 const NOTE_LBA: u64 = 1;
@@ -397,6 +398,18 @@ fn blank(b: &[u8; 512]) -> bool {
     true
 }
 
+fn cfg_ok(buf: &[u8; 512]) -> bool {
+    if &buf[0..8] != MAGIC {
+        return false;
+    }
+    match rd32(buf, OFF_VER) {
+        1 => rd32(buf, OFF_SUM) == sum_n(buf, OFF_SUM),
+        2 => rd32(buf, OFF_SUM2) == sum_n(buf, OFF_SUM2),
+        3 => rd32(buf, OFF_SUM3) == sum_n(buf, OFF_SUM3),
+        _ => false,
+    }
+}
+
 fn load_mouse(buf: &[u8; 512]) {
     let speed = rd32(buf, OFF_SPEED) as usize;
     let natural = rd32(buf, OFF_NAT) != 0;
@@ -423,6 +436,13 @@ pub fn load() {
         let mut buf = [0u8; 512];
         if !ata::read(&d, 0, &mut buf) {
             return;
+        }
+        if !cfg_ok(&buf) && d.sectors >= CFG_LBA_BACKUP + 1 {
+            let mut bb = [0u8; 512];
+            if ata::read(&d, CFG_LBA_BACKUP, &mut bb) && cfg_ok(&bb) {
+                buf = bb;
+                crate::desktop::slog("[cfg] primary invalid, loaded backup LBA3\n");
+            }
         }
         if &buf[0..8] == MAGIC {
             let ver = rd32(&buf, OFF_VER);
@@ -555,7 +575,26 @@ pub fn save() {
         }
         let s3 = sum_n(&buf, OFF_SUM3);
         wr32(&mut buf, OFF_SUM3, s3);
+        let mut dual = true;
+        if d.sectors >= CFG_LBA_BACKUP + 1 {
+            if !ata::write(d, CFG_LBA_BACKUP, &buf) {
+                dual = false;
+            } else {
+                let mut rb = [0u8; 512];
+                if !ata::read(d, CFG_LBA_BACKUP, &mut rb) || rb != buf {
+                    dual = false;
+                }
+            }
+        }
+        let mut primary_ok = false;
         if ata::write(d, 0, &buf) {
+            let mut rb = [0u8; 512];
+            primary_ok = ata::read(d, 0, &mut rb) && rb == buf;
+            if !primary_ok {
+                crate::desktop::slog("[cfg] primary verify failed\n");
+            }
+        }
+        if primary_ok {
             crate::desktop::slog("[cfg] saved setup=");
             crate::desktop::slogu(crate::desktop::persist_setup_done() as u64);
             crate::desktop::slog(" wp=");
@@ -568,6 +607,8 @@ pub fn save() {
             crate::desktop::slog(crate::desktop::uname_str());
             crate::desktop::slog(" wfa=");
             crate::desktop::slogu(wn as u64);
+            crate::desktop::slog(" dual=");
+            crate::desktop::slogu(dual as u64);
             crate::desktop::slog("\n");
         } else {
             crate::desktop::slog("[cfg] save failed\n");
