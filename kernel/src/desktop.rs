@@ -1949,6 +1949,151 @@ fn glyph(g: &Screen, i: usize, x: i32, y: i32) {
     }
 }
 
+const APP_TOP: [u32; 11] = [
+    0x00AEB9C9, 0x004B627A, 0x0064C3FF, 0x003BD8FF, 0x004CB6FF, 0x00FFBE58,
+    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C,
+];
+const APP_BOT: [u32; 11] = [
+    0x005E6978, 0x001E2A38, 0x001A5FD4, 0x00125CE0, 0x000A48D2, 0x00EE5A00,
+    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A,
+];
+
+fn app_tile(g: &Screen, x: i32, y: i32, top: u32, bot: u32) {
+    let mid = lerp(top, bot, 120);
+    g.round(x, y, 56, 56, 15, bot);
+    g.round(x, y, 56, 38, 15, mid);
+    g.rect(x + 2, y + 30, 52, 8, mid);
+    g.round(x, y, 56, 26, 15, top);
+    g.rect(x + 2, y + 18, 52, 8, top);
+    // 苹果式顶部高光与底部压暗
+    g.round(x + 10, y + 5, 36, 2, 1, lerp(top, 0x00FFFFFF, 120));
+    g.round(x + 10, y + 48, 36, 2, 1, lerp(bot, 0x00000000, 70));
+}
+
+fn thick_line(g: &Screen, x0: i32, y0: i32, x1: i32, y1: i32, c: u32, w: i32) {
+    let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
+    let r = (w / 2).max(1);
+    let mut i = 0;
+    while i <= steps {
+        let x = x0 + (x1 - x0) * i / steps;
+        let y = y0 + (y1 - y0) * i / steps;
+        g.circle(x, y, r, c);
+        i += 1;
+    }
+}
+
+fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
+    let k = i.min(10);
+    let (cx, cy) = (x + 40, y + 34);
+    let w = 0x00FFFFFF;
+    app_tile(g, x + 12, y + 6, APP_TOP[k], APP_BOT[k]);
+    match k {
+        0 => {
+            // 设置：白色齿轮 + 深色轴心
+            g.rect(cx - 3, cy - 18, 6, 7, w);
+            g.rect(cx - 3, cy + 11, 6, 7, w);
+            g.rect(cx - 18, cy - 3, 7, 6, w);
+            g.rect(cx + 11, cy - 3, 7, 6, w);
+            g.round(cx - 15, cy - 15, 8, 8, 2, w);
+            g.round(cx + 7, cy - 15, 8, 8, 2, w);
+            g.round(cx - 15, cy + 7, 8, 8, 2, w);
+            g.round(cx + 7, cy + 7, 8, 8, 2, w);
+            g.circle(cx, cy, 13, w);
+            g.circle(cx, cy, 5, 0x006A7585);
+        }
+        1 => {
+            // 任务管理器：活动监视器式白色/薄荷柱状图
+            g.round(cx - 15, cy + 1, 6, 12, 3, 0x00C8FFF0);
+            g.round(cx - 7, cy - 8, 6, 21, 3, w);
+            g.round(cx + 1, cy - 3, 6, 16, 3, 0x0094F1C4);
+            g.round(cx + 9, cy - 11, 6, 24, 3, w);
+        }
+        2 => {
+            // 此电脑：白色显示器与底座
+            g.round(cx - 19, cy - 17, 38, 25, 5, w);
+            g.round(cx - 16, cy - 14, 32, 19, 3, 0x00378CF0);
+            g.rect(cx - 4, cy + 8, 8, 7, w);
+            g.round(cx - 11, cy + 14, 22, 4, 2, w);
+        }
+        3 => {
+            // 文凡 OS / WFO：Safari 式罗盘
+            let inner = lerp(APP_TOP[3], APP_BOT[3], 120);
+            g.circle(cx, cy, 19, w);
+            g.circle(cx, cy, 16, inner);
+            g.rect(cx - 1, cy - 18, 2, 4, w);
+            g.rect(cx - 1, cy + 14, 2, 4, w);
+            g.rect(cx - 18, cy - 1, 4, 2, w);
+            g.rect(cx + 14, cy - 1, 4, 2, w);
+            thick_line(g, cx - 9, cy + 9, cx - 1, cy + 1, w, 5);
+            thick_line(g, cx + 1, cy - 1, cx + 9, cy - 9, 0x00FF453A, 5);
+            g.circle(cx, cy, 2, w);
+        }
+        4 => {
+            // 应用商店：白色 App Store 式 A 字
+            thick_line(g, cx - 14, cy + 14, cx - 1, cy - 13, w, 6);
+            thick_line(g, cx + 1, cy - 13, cx + 14, cy + 14, w, 6);
+            thick_line(g, cx - 8, cy + 4, cx + 8, cy + 4, w, 6);
+        }
+        5 => {
+            // 文凡 Office：白色文档 + 橙色文字行
+            g.round(cx - 14, cy - 18, 28, 36, 5, w);
+            g.round(cx + 4, cy - 18, 10, 10, 3, 0x00FFE0B3);
+            g.round(cx - 9, cy - 8, 18, 3, 1, 0x00F28A1A);
+            g.round(cx - 9, cy - 2, 13, 3, 1, 0x00F7A642);
+            g.round(cx - 9, cy + 4, 16, 3, 1, 0x00F7A642);
+            g.round(cx - 9, cy + 10, 11, 3, 1, 0x00F7A642);
+        }
+        6 => {
+            // 图片查看器：白色相片卡 + 蓝天 + 山与太阳
+            g.round(cx - 18, cy - 15, 36, 30, 5, w);
+            g.round(cx - 15, cy - 12, 30, 24, 3, 0x001C86E8);
+            g.circle(cx + 8, cy - 4, 3, 0x00FFE66D);
+            thick_line(g, cx - 14, cy + 10, cx - 5, cy + 1, w, 3);
+            thick_line(g, cx - 5, cy + 1, cx, cy + 6, w, 3);
+            thick_line(g, cx, cy + 6, cx + 5, cy, w, 3);
+            thick_line(g, cx + 5, cy, cx + 14, cy + 10, w, 3);
+        }
+        7 => {
+            // 3D 演示：白色线框等轴立方体
+            let a = (cx, cy - 18);
+            let b = (cx + 16, cy - 9);
+            let c = (cx + 16, cy + 9);
+            let d = (cx, cy + 18);
+            let e = (cx - 16, cy + 9);
+            let f = (cx - 16, cy - 9);
+            thick_line(g, a.0, a.1, b.0, b.1, w, 4);
+            thick_line(g, b.0, b.1, c.0, c.1, w, 4);
+            thick_line(g, c.0, c.1, d.0, d.1, w, 4);
+            thick_line(g, d.0, d.1, e.0, e.1, w, 4);
+            thick_line(g, e.0, e.1, f.0, f.1, w, 4);
+            thick_line(g, f.0, f.1, a.0, a.1, w, 4);
+            thick_line(g, cx, cy, b.0, b.1, w, 4);
+            thick_line(g, cx, cy, f.0, f.1, w, 4);
+            thick_line(g, cx, cy, d.0, d.1, w, 4);
+        }
+        8 => {
+            // 命令行：白色 >_ 
+            thick_line(g, cx - 12, cy - 8, cx - 3, cy, w, 4);
+            thick_line(g, cx - 3, cy, cx - 12, cy + 8, w, 4);
+            g.round(cx + 1, cy + 6, 12, 4, 2, w);
+        }
+        9 => {
+            // 文凡安全：白色盾牌 + 绿色棋盘纹
+            seal(g, cx - 18, cy - 18, 36, w);
+            seal_chess(g, cx - 18, cy - 18, 36, 0x000F7A3A);
+        }
+        10 => {
+            // 文凡聊天：白色对话气泡 + 绿色三点
+            g.round(cx - 19, cy - 16, 38, 27, 12, w);
+            g.round(cx - 16, cy + 6, 13, 11, 5, w);
+            g.circle(cx - 9, cy - 3, 3, 0x0024B858);
+            g.circle(cx, cy - 3, 3, 0x0024B858);
+            g.circle(cx + 9, cy - 3, 3, 0x0024B858);
+        }
+        _ => {}
+    }
+}
+
 fn pc_icon(g: &Screen, x: i32, y: i32) {
     let (sx, sy, sw, sh) = (x + 14, y + 10, 52, 34);
     g.round(sx - 2, sy - 2, sw + 4, sh + 4, 5, 0x00485A72);
@@ -1976,7 +2121,7 @@ fn glyph48(g: &Screen, k: usize, x: i32, y: i32) {
             cx0: Cell::new(0), cy0: Cell::new(0), cx1: Cell::new(0), cy1: Cell::new(0),
         };
         tmp.clip_all();
-        if k == 2 { pc_icon(&tmp, 0, 0); } else { glyph(&tmp, k, 0, 0); }
+        glyph_apple(&tmp, k, 0, 0);
         let mut dy = 0;
         while dy < GRID_ICON {
             let sy = 6 + dy * 56 / GRID_ICON;
@@ -3079,7 +3224,23 @@ fn alloc_size(iw: usize, ih: usize, dw: i32, dh: i32) -> &'static str {
     }
 }
 
-const SP_KINDS: [usize; 9] = [10, 3, 5, 6, 7, 8, 9, 4, 2];
+const SP_KINDS: [usize; 9] = [3, 5, 6, 7, 8, 9, 4, 2, 10];
+
+fn sp_kind_at(slot: usize) -> Option<usize> {
+    let mut s = 0usize;
+    let mut i = 0usize;
+    while i < SP_KINDS.len() {
+        let k = SP_KINDS[i];
+        if !(k == 10 && !crate::wfa::is_installed(b"wfc.chat")) {
+            if s == slot {
+                return Some(k);
+            }
+            s += 1;
+        }
+        i += 1;
+    }
+    None
+}
 
 fn start_box(uw: i32, uh: i32) -> (i32, i32, i32, i32) {
     let w = 600.min(uw - 40).max(380);
@@ -3109,18 +3270,17 @@ fn start_panel(g: &Screen, uw: i32, uh: i32, st: &St) {
     g.text(x + 54, y + 26, "搜索", DIM);
     g.text(x + 20, y + 66, "已固定", ACC);
     let mut i = 0;
-    while i < 8 {
+    while i < 9 {
+        let k = match sp_kind_at(i) {
+            Some(k) => k,
+            None => break,
+        };
         let (cx, cy, cw, ch) = sg_cell(uw, uh, i as i32);
         let cy2 = cy + oy;
         if hit(cx, cy2, cw, ch, st.mx, st.my) {
             g.round(cx, cy2, cw, ch, 10, HOT);
         }
-        let k = SP_KINDS[i];
-        if k == 10 && !crate::wfa::is_installed(b"wfc.chat") {
-            i += 1;
-            continue;
-        }
-        glyph(g, k, cx + (cw - 80) / 2, cy2 + 2);
+        glyph_apple(g, k, cx + (cw - 80) / 2, cy2 + 2);
         g.text_center(cx, cw, cy2 + 68, KIND_NAMES[k], FG);
         i += 1;
     }
@@ -3272,7 +3432,7 @@ fn taskbar(g: &Screen, uw: i32, uh: i32, st: &St) {
         if act {
             g.round_frame(bx, ty + 8, bw, 30, 8, if front { GREEN } else { AMBER }, 0x00F0F6FD);
         }
-        mini(g, k, bx + if st.names { 11 } else { 13 }, ty + 14);
+        mini_apple(g, k, bx + if st.names { 11 } else { 13 }, ty + 14);
         if st.names {
             g.text(bx + 33, ty + 16, KIND_NAMES[k], FG);
         }
@@ -3331,7 +3491,7 @@ fn dock(g: &Screen, uw: i32, uh: i32, st: &St) {
             if act {
                 g.round(bx + 3, by - 1, 58, 58, 15, 0x00E2EEFB);
             }
-            glyph(g, k, bx - 6, by - 2);
+            glyph_apple(g, k, bx - 6, by - 2);
             if act {
                 g.circle(bx + 32, y + 74, 2, ACC);
             }
@@ -3371,6 +3531,92 @@ fn sh_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     let cx = x + 20 + g.text_width(p) + g.text_width(crate::sh::input());
     if unsafe { crate::arch::TICKS } & 8 == 0 {
         g.rect(cx + 1, py + 1, 2, 14, ACC);
+    }
+}
+
+fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
+    let k = k.min(10);
+    let (cx, cy) = (x + 9, y + 9);
+    let w = 0x00FFFFFF;
+    g.round(x, y, 18, 18, 5, APP_BOT[k]);
+    g.round(x, y, 18, 11, 5, APP_TOP[k]);
+    g.rect(x + 1, y + 8, 16, 3, APP_TOP[k]);
+    match k {
+        0 => {
+            g.rect(cx - 1, cy - 8, 2, 3, w);
+            g.rect(cx - 1, cy + 5, 2, 3, w);
+            g.rect(cx - 8, cy - 1, 3, 2, w);
+            g.rect(cx + 5, cy - 1, 3, 2, w);
+            g.circle(cx, cy, 5, w);
+            g.circle(cx, cy, 2, 0x006A7585);
+        }
+        1 => {
+            g.round(cx - 7, cy + 1, 3, 5, 1, 0x00C8FFF0);
+            g.round(cx - 3, cy - 3, 3, 9, 1, w);
+            g.round(cx + 1, cy - 1, 3, 7, 1, 0x0094F1C4);
+            g.round(cx + 5, cy - 5, 3, 11, 1, w);
+        }
+        2 => {
+            g.round(cx - 7, cy - 6, 14, 9, 2, w);
+            g.rect(cx - 2, cy + 3, 4, 3, w);
+            g.round(cx - 5, cy + 6, 10, 2, 1, w);
+        }
+        3 => {
+            let inner = lerp(APP_TOP[3], APP_BOT[3], 120);
+            g.circle(cx, cy, 7, w);
+            g.circle(cx, cy, 5, inner);
+            thick_line(g, cx - 3, cy + 3, cx + 3, cy - 3, 0x00FF453A, 2);
+        }
+        4 => {
+            thick_line(g, cx - 6, cy + 6, cx - 1, cy - 5, w, 3);
+            thick_line(g, cx + 1, cy - 5, cx + 6, cy + 6, w, 3);
+            thick_line(g, cx - 3, cy + 2, cx + 3, cy + 2, w, 3);
+        }
+        5 => {
+            g.round(cx - 6, cy - 7, 12, 15, 2, w);
+            g.rect(cx - 3, cy - 3, 6, 1, 0x00F28A1A);
+            g.rect(cx - 3, cy, 4, 1, 0x00F7A642);
+            g.rect(cx - 3, cy + 3, 5, 1, 0x00F7A642);
+        }
+        6 => {
+            g.round(cx - 8, cy - 6, 16, 12, 2, w);
+            g.round(cx - 6, cy - 4, 12, 8, 1, 0x001C86E8);
+            g.circle(cx + 3, cy - 2, 1, 0x00FFE66D);
+        }
+        7 => {
+            let a = (cx, cy - 7);
+            let b = (cx + 6, cy - 3);
+            let c = (cx + 6, cy + 3);
+            let d = (cx, cy + 7);
+            let e = (cx - 6, cy + 3);
+            let f = (cx - 6, cy - 3);
+            thick_line(g, a.0, a.1, b.0, b.1, w, 2);
+            thick_line(g, b.0, b.1, c.0, c.1, w, 2);
+            thick_line(g, c.0, c.1, d.0, d.1, w, 2);
+            thick_line(g, d.0, d.1, e.0, e.1, w, 2);
+            thick_line(g, e.0, e.1, f.0, f.1, w, 2);
+            thick_line(g, f.0, f.1, a.0, a.1, w, 2);
+            thick_line(g, cx, cy, b.0, b.1, w, 2);
+            thick_line(g, cx, cy, f.0, f.1, w, 2);
+            thick_line(g, cx, cy, d.0, d.1, w, 2);
+        }
+        8 => {
+            thick_line(g, cx - 6, cy - 4, cx - 2, cy, w, 2);
+            thick_line(g, cx - 2, cy, cx - 6, cy + 4, w, 2);
+            g.rect(cx + 1, cy + 3, 6, 2, w);
+        }
+        9 => {
+            seal(g, cx - 6, cy - 6, 12, w);
+            seal_chess(g, cx - 6, cy - 6, 12, 0x000F7A3A);
+        }
+        10 => {
+            g.round(cx - 7, cy - 6, 14, 10, 5, w);
+            g.round(cx - 6, cy + 3, 5, 4, 2, w);
+            g.circle(cx - 3, cy - 1, 1, 0x0024B858);
+            g.circle(cx, cy - 1, 1, 0x0024B858);
+            g.circle(cx + 3, cy - 1, 1, 0x0024B858);
+        }
+        _ => {}
     }
 }
 
@@ -4875,13 +5121,13 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         let (bx, by, bw, bh) = start_box(uw, uh);
         if hit(bx, by, bw, bh, mx, my) {
             let mut i = 0;
-            while i < 8 {
+            while i < 9 {
+                let smk = match sp_kind_at(i) {
+                    Some(k) => k,
+                    None => break,
+                };
                 let (cx, cy, cw, ch) = sg_cell(uw, uh, i as i32);
                 if hit(cx, cy, cw, ch, mx, my) {
-                    let smk = SP_KINDS[i];
-                    if smk == 10 && !crate::wfa::is_installed(b"wfc.chat") {
-                        return;
-                    }
                     open_win(uw, uh, st, smk);
                     st.start = false;
                     return;
@@ -5178,7 +5424,7 @@ fn search_panel(g: &Screen, uw: i32, uh: i32) {
                 g.round(x + 14, iy, w - 28, 40, 8, HOT);
                 g.round(x + 14, iy + 9, 3, 22, 1, ACC);
             }
-            glyph(g, k, x + 26, iy + 2);
+            glyph_apple(g, k, x + 26, iy + 2);
             g.text(x + 62, iy + 12, KIND_NAMES[k], FG);
             g.text(x + w - 92, iy + 12, "应用", DIM);
             i += 1;
