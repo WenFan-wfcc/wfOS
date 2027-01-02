@@ -50,6 +50,11 @@ mod wfa;
 
 use core::panic::PanicInfo;
 
+#[cfg(wfos_require_uefi)]
+const REQUIRE_UEFI: bool = true;
+#[cfg(not(wfos_require_uefi))]
+const REQUIRE_UEFI: bool = false;
+
 core::arch::global_asm!(include_str!("entry.asm"));
 
 #[repr(C)]
@@ -239,6 +244,16 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     console::puts(" pitch ");
     put_num(b.pitch as u64);
     console::puts("\n\n");
+    {
+        let uefi_ok = b.magic == 0x3446_4857 && b.verified != 0;
+        if REQUIRE_UEFI && !uefi_ok {
+            console::puts_color("[boot] policy=require-uefi: BIOS/unsigned image path refused\n", 0x00FF6060);
+            halt();
+        }
+        if !REQUIRE_UEFI && !uefi_ok {
+            console::puts_color("[boot] policy=allow-unsigned-bios (BIOS path has no image signature)\n", 0x00FFC860);
+        }
+    }
     unsafe {
         KERNEL_LEN = b.kernel_bytes as usize;
         RAM_LEN = b.ramdisk_bytes as usize;

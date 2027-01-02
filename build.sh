@@ -8,6 +8,8 @@ ROOT_WIN=$(cygpath -m "$ROOT" 2>/dev/null || echo "$ROOT")
 TARGET="$ROOT/targets/x86_64-wfos.json"
 OUT="$ROOT/build/out"
 mkdir -p "$OUT"
+CFGFLAGS=""
+if [ -n "${WFOS_REQUIRE_UEFI:-}" ]; then CFGFLAGS="--cfg wfos_require_uefi"; fi
 
 if [ ! -f kernel/src/font.rs ]; then
   echo "== 生成字形表 ==" >&2
@@ -37,11 +39,11 @@ build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
     local cm=""
     case "$1" in user/*) cm="-C code-model=large" ;; esac
     ( cd "$1" &&
-      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static $cm -A x86_softfloat_sse" \
+      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static $cm -A x86_softfloat_sse $CFGFLAGS" \
       cargo +nightly build --release --target x86_64-unknown-none -q ) || { echo "构建失败: $1" >&2; exit 1; }
   else
     ( cd "$1" &&
-      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static -A x86_softfloat_sse" \
+      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static -A x86_softfloat_sse $CFGFLAGS" \
       cargo +nightly build -Zjson-target-spec -Z build-std=core \
         -Z build-std-features=compiler-builtins-mem \
         --release --target "$tj" -q ) || { echo "构建失败: $1" >&2; exit 1; }
