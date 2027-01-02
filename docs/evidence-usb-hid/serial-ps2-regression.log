@@ -1,8 +1,8 @@
 WenFan OS bootloader (c) 2026 WenFan_wfcc
 vbe fb=FD000000 pitch=00002800 res=00000A00x00000640
-kernel sectors=00000118 ramdisk sectors=00000016
+kernel sectors=00000119 ramdisk sectors=00000016
 load
-ercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercdercercercdenter long mode
+ercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercdercercercdenter long mode
 SZWenFan OS  (c) 2026 WenFan_wfcc
 kernel: long mode, 4GiB identity map, PML4 user window
 display: 2560x1600x32 pitch 10240
@@ -26,7 +26,7 @@ wfs: volume mounted at 0x0000000002100000 size 45056
   file cloud.cfg inode 9
   file 文凡聊天-1.0.0.wfa inode 10
 
-[mem] 内核镜像末尾 0x0000000000228000  内核文件 572912 B  内存盘 0x0000000002100000  页表 0x0000000002000000
+[mem] 内核镜像末尾 0x0000000000229000  内核文件 574272 B  内存盘 0x0000000002100000  页表 0x0000000002000000
 
 [crypto] sha256 PASS
 [crypto] hmac   PASS
@@ -118,4 +118,3 @@ U  exit ok
 [inst] disk_n=1 inst=1
 [cloud] state=2 ver=
 [inst] installer page
-0

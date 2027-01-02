@@ -1,6 +1,6 @@
 // wfOS x64 · UHCI 主机控制器 + USB HID 启动协议键盘/鼠标
 // 仅支持 UHCI（USB 1.1，PCI class 0c/03/00）；轮询调度、单帧列表、最多 2 个 HID 设备（键盘+鼠标）。
-// 不支持 EHCI/xHCI/集线器/等时/热插拔/多配置；HID 仅 boot protocol。
+// 支持根端口 USB Hub 及其下游一级 hub（最多两级）；不支持 EHCI/xHCI/等时/热插拔/多配置；HID 仅 boot protocol。
 use core::ptr::{addr_of, addr_of_mut, read_volatile, write_volatile};
 use core::sync::atomic::{fence, Ordering};
 
@@ -74,6 +74,7 @@ static mut MERR: u32 = 0;
 static mut CCTL: bool = false;
 static mut KLOG: u32 = 0;
 static mut MLOG: u32 = 0;
+static mut NEXT_ADDR: u8 = 1;
 
 fn outw(p: u16, v: u16) {
     unsafe { core::arch::asm!("out dx, ax", in("dx") p, in("ax") v, options(nomem, nostack)) }
@@ -424,149 +425,13 @@ pub fn init() {
         }
         INITED = true;
 
-        // 枚举两个根端口
-        let mut addr: u8 = 1;
+        // 枚举两个根端口（支持 USB Hub 级联）
+        NEXT_ADDR = 1;
         let mut port = 0usize;
         while port < 2 {
-            if addr > 4 {
-                break;
+            if setup_port(base, port) {
+                enumerate_at(0);
             }
-            if !setup_port(base, port) {
-                port += 1;
-                continue;
-            }
-            // 试探设备当前地址（正常复位后应为 0；SeaBIOS 可能已分配地址）
-            let mut cur_addr = 0u8;
-            let mut probed = false;
-            while cur_addr <= 4 {
-                if ctrl_in(cur_addr, 0x80, 0x06, 0x0100, 0, 8, 8).is_some() {
-                    probed = true;
-                    break;
-                }
-                cur_addr += 1;
-            }
-            if !probed {
-                log("no USB device at addr 0..4");
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            loghex("device current addr", cur_addr as u32);
-            let n8 = match ctrl_in(cur_addr, 0x80, 0x06, 0x0100, 0, 8, 8) {
-                Some(v) => v,
-                None => {
-                    log("get device descriptor(8) failed");
-                    addr += 1;
-                    port += 1;
-                    continue;
-                }
-            };
-            if n8 < 8 {
-                log("short device descriptor(8)");
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            let maxp0 = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, 8)[7] as usize;
-            if maxp0 < 8 || maxp0 > 64 {
-                loghex("bad bMaxPacketSize0", maxp0 as u32);
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            // SET_ADDRESS
-            if !ctrl_nodata(cur_addr, 0x00, 0x05, addr as u16, 0, 8) {
-                loghex("set address failed", addr as u32);
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            delay_ms(10);
-            let n = match ctrl_in(addr, 0x80, 0x06, 0x0100, 0, 18, maxp0) {
-                Some(v) => v,
-                None => {
-                    log("get device descriptor failed");
-                    addr += 1;
-                    port += 1;
-                    continue;
-                }
-            };
-            if n < 18 {
-                log("short device descriptor");
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            let b = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, n);
-            let vid = b[8] as u16 | ((b[9] as u16) << 8);
-            let pid = b[10] as u16 | ((b[11] as u16) << 8);
-            crate::console::puts("[uhci] device port=");
-            crate::put_num(port as u64 + 1);
-            crate::console::puts(" addr=");
-            crate::put_num(addr as u64);
-            crate::console::puts(" vid:pid=");
-            unsafe { crate::put_hex(vid as u64) };
-            crate::console::puts(":");
-            unsafe { crate::put_hex(pid as u64) };
-            crate::console::puts("\n");
-
-            let n9 = match ctrl_in(addr, 0x80, 0x06, 0x0200, 0, 9, maxp0) {
-                Some(v) => v,
-                None => {
-                    log("get config header failed");
-                    addr += 1;
-                    port += 1;
-                    continue;
-                }
-            };
-            if n9 < 9 {
-                log("short config header");
-                addr += 1;
-                port += 1;
-                continue;
-            }
-            let hb = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, 9);
-            let total = ((hb[2] as usize) | ((hb[3] as usize) << 8)).min(128).max(9);
-            loghex("cfg total", total as u32);
-            let cn = match ctrl_in(addr, 0x80, 0x06, 0x0200, 0, total, maxp0) {
-                Some(v) => v,
-                None => {
-                    log("get config failed");
-                    addr += 1;
-                    port += 1;
-                    continue;
-                }
-            };
-            loghex("cfg got", cn as u32);
-            if let Some(h) = parse_hid_config(cn) {
-                if !ctrl_nodata(addr, 0x00, 0x09, 1, 0, maxp0) {
-                    log("set configuration failed");
-                    addr += 1;
-                    port += 1;
-                    continue;
-                }
-                let _ = ctrl_nodata(addr, 0x21, 0x0B, 0, h.iface as u16, maxp0); // SET_PROTOCOL(boot)
-                let _ = ctrl_nodata(addr, 0x21, 0x0A, 0, h.iface as u16, maxp0); // SET_IDLE(0)
-                if h.proto == 1 {
-                    KB_ON = true;
-                    KB_ADDR = addr;
-                    KB_EP = h.ep;
-                    KB_MAXP = h.maxp.min(8);
-                    KB_TOGGLE = 0;
-                    KB_PREV = [0; 7];
-                    arm_int(addr_of_mut!(KBD_TD) as *mut u32, addr_of_mut!(QH_KBD) as *mut u32, addr, h.ep, KB_MAXP, 0, addr_of!(KBD_BUF) as *const u8);
-                    log("HID keyboard ready");
-                } else if h.proto == 2 {
-                    MS_ON = true;
-                    MS_ADDR = addr;
-                    MS_EP = h.ep;
-                    MS_MAXP = h.maxp.min(8);
-                    MS_TOGGLE = 0;
-                    arm_int(addr_of_mut!(MOUSE_TD) as *mut u32, addr_of_mut!(QH_MOUSE) as *mut u32, addr, h.ep, MS_MAXP, 0, addr_of!(MOUSE_BUF) as *const u8);
-                    log("HID mouse ready");
-                }
-            }
-            addr += 1;
             port += 1;
         }
         if KB_ON || MS_ON {
@@ -575,6 +440,190 @@ pub fn init() {
             log("no HID device found");
         }
     }
+}
+
+unsafe fn take_addr() -> u8 {
+    let a = NEXT_ADDR;
+    if a < 120 {
+        NEXT_ADDR += 1;
+    }
+    a
+}
+
+/// 枚举当前总线上地址 0（或 0..4）的设备：取描述符、SET_ADDRESS、读配置；
+/// HID 则挂中断端点，Hub 则配置其下游端口并递归枚举。
+unsafe fn enumerate_at(depth: u8) -> bool {
+    let mut cur = 0u8;
+    let mut probed = false;
+    while cur <= 4 {
+        if ctrl_in(cur, 0x80, 0x06, 0x0100, 0, 8, 8).is_some() {
+            probed = true;
+            break;
+        }
+        cur += 1;
+    }
+    if !probed {
+        log("no USB device at addr 0..4");
+        return false;
+    }
+    let n8 = match ctrl_in(cur, 0x80, 0x06, 0x0100, 0, 8, 8) {
+        Some(v) => v,
+        None => { log("get device descriptor(8) failed"); return false; }
+    };
+    if n8 < 8 {
+        log("short device descriptor(8)");
+        return false;
+    }
+    let maxp0 = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, 8)[7] as usize;
+    if maxp0 < 8 || maxp0 > 64 {
+        loghex("bad bMaxPacketSize0", maxp0 as u32);
+        return false;
+    }
+    let addr = take_addr();
+    if !ctrl_nodata(cur, 0x00, 0x05, addr as u16, 0, 8) {
+        loghex("set address failed", addr as u32);
+        return false;
+    }
+    delay_ms(10);
+    let n = match ctrl_in(addr, 0x80, 0x06, 0x0100, 0, 18, maxp0) {
+        Some(v) => v,
+        None => { log("get device descriptor failed"); return false; }
+    };
+    if n < 18 {
+        log("short device descriptor");
+        return false;
+    }
+    let (vid, pid, cls) = {
+        let b = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, n);
+        (b[8] as u16 | ((b[9] as u16) << 8), b[10] as u16 | ((b[11] as u16) << 8), b[4])
+    };
+    crate::console::puts("[uhci] device addr=");
+    crate::put_num(addr as u64);
+    crate::console::puts(" vid:pid=");
+    crate::put_hex(vid as u64);
+    crate::console::puts(":");
+    crate::put_hex(pid as u64);
+    crate::console::puts(" class=");
+    crate::put_hex(cls as u64);
+    crate::console::puts(" depth=");
+    crate::put_num(depth as u64);
+    crate::console::puts("\n");
+
+    let n9 = match ctrl_in(addr, 0x80, 0x06, 0x0200, 0, 9, maxp0) {
+        Some(v) => v,
+        None => { log("get config header failed"); return false; }
+    };
+    if n9 < 9 {
+        log("short config header");
+        return false;
+    }
+    let total = {
+        let hb = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, 9);
+        ((hb[2] as usize) | ((hb[3] as usize) << 8)).min(128).max(9)
+    };
+    let cn = match ctrl_in(addr, 0x80, 0x06, 0x0200, 0, total, maxp0) {
+        Some(v) => v,
+        None => { log("get config failed"); return false; }
+    };
+    if cls == 9 {
+        if depth >= 2 {
+            log("hub chain deeper than 2, skipped");
+            return false;
+        }
+        if !ctrl_nodata(addr, 0x00, 0x09, 1, 0, maxp0) {
+            log("hub set configuration failed");
+            return false;
+        }
+        return config_hub(addr, maxp0, depth);
+    }
+    if let Some(h) = parse_hid_config(cn) {
+        if !ctrl_nodata(addr, 0x00, 0x09, 1, 0, maxp0) {
+            log("set configuration failed");
+            return false;
+        }
+        let _ = ctrl_nodata(addr, 0x21, 0x0B, 0, h.iface as u16, maxp0); // SET_PROTOCOL(boot)
+        let _ = ctrl_nodata(addr, 0x21, 0x0A, 0, h.iface as u16, maxp0); // SET_IDLE(0)
+        if h.proto == 1 && !KB_ON {
+            KB_ON = true;
+            KB_ADDR = addr;
+            KB_EP = h.ep;
+            KB_MAXP = h.maxp.min(8);
+            KB_TOGGLE = 0;
+            KB_PREV = [0; 7];
+            arm_int(addr_of_mut!(KBD_TD) as *mut u32, addr_of_mut!(QH_KBD) as *mut u32, addr, h.ep, KB_MAXP, 0, addr_of!(KBD_BUF) as *const u8);
+            log("HID keyboard ready");
+            return true;
+        } else if h.proto == 2 && !MS_ON {
+            MS_ON = true;
+            MS_ADDR = addr;
+            MS_EP = h.ep;
+            MS_MAXP = h.maxp.min(8);
+            MS_TOGGLE = 0;
+            arm_int(addr_of_mut!(MOUSE_TD) as *mut u32, addr_of_mut!(QH_MOUSE) as *mut u32, addr, h.ep, MS_MAXP, 0, addr_of!(MOUSE_BUF) as *const u8);
+            log("HID mouse ready");
+            return true;
+        }
+        log("HID device ignored (slot already used or unsupported protocol)");
+        return false;
+    }
+    log("unrecognized USB device (not HID/hub)");
+    false
+}
+
+/// 配置 Hub：读 hub descriptor，逐个端口复位/使能并枚举下游设备。
+unsafe fn config_hub(addr: u8, maxp0: usize, depth: u8) -> bool {
+    let hn = match ctrl_in(addr, 0xA0, 0x06, 0x2900, 0, 16, maxp0) {
+        Some(v) => v,
+        None => { log("get hub descriptor failed"); return false; }
+    };
+    if hn < 7 {
+        log("short hub descriptor");
+        return false;
+    }
+    let (nports, pwr) = {
+        let b = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, hn);
+        (b[2] as usize, b[5] as usize)
+    };
+    loghex("hub ports", nports as u32);
+    delay_ms(((pwr as u64) * 2 + 20).min(200));
+    let mut found = false;
+    let mut p = 1usize;
+    while p <= nports && p <= 8 {
+        let _ = ctrl_nodata(addr, 0x23, 0x03, 8, p as u16, 8); // SET_FEATURE PORT_POWER
+        let st0 = match ctrl_in(addr, 0xA3, 0x00, 0, p as u16, 4, 8) {
+            Some(v) => v,
+            None => { log("get hub port status failed"); p += 1; continue; }
+        };
+        let s0 = {
+            let b = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, st0);
+            (b[0] as u16) | ((b[1] as u16) << 8)
+        };
+        if s0 & 1 != 0 {
+            let _ = ctrl_nodata(addr, 0x23, 0x03, 4, p as u16, 8); // SET_FEATURE PORT_RESET
+            delay_ms(60);
+            let st1 = match ctrl_in(addr, 0xA3, 0x00, 0, p as u16, 4, 8) {
+                Some(v) => v,
+                None => { log("get hub port status(2) failed"); p += 1; continue; }
+            };
+            let s1 = {
+                let b = core::slice::from_raw_parts(addr_of!(DBUF) as *const u8, st1);
+                (b[0] as u16) | ((b[1] as u16) << 8)
+            };
+            if s1 & 2 != 0 {
+                let _ = ctrl_nodata(addr, 0x23, 0x01, 16, p as u16, 8); // CLEAR C_CONNECTION
+                let _ = ctrl_nodata(addr, 0x23, 0x01, 20, p as u16, 8); // CLEAR C_RESET
+                delay_ms(15);
+                loghex("hub port device", p as u32);
+                if enumerate_at(depth + 1) {
+                    found = true;
+                }
+            } else {
+                loghex("hub port not enabled", p as u32);
+            }
+        }
+        p += 1;
+    }
+    found
 }
 
 fn kq_push(sc: u8) {
