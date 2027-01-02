@@ -27,7 +27,7 @@ wfs: volume mounted at 0x0000000002100000 size 131072
   file cloud.cfg inode 9
   file 文凡聊天-1.0.0.wfa inode 10
 
-[mem] 内核镜像末尾 0x000000000025c000  内核文件 627296 B  内存盘 0x0000000002100000  页表 0x0000000002000000
+[mem] 内核镜像末尾 0x000000000027b000  内核文件 628064 B  内存盘 0x0000000002100000  页表 0x0000000002000000
 
 [crypto] sha256 PASS
 [crypto] hmac   PASS

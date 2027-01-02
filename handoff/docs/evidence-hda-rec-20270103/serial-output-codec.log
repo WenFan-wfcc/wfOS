@@ -27,7 +27,7 @@ wfs: volume mounted at 0x0000000002100000 size 131072
   file cloud.cfg inode 9
   file 文凡聊天-1.0.0.wfa inode 10
 
-[mem] 内核镜像末尾 0x000000000025c000  内核文件 627296 B  内存盘 0x0000000002100000  页表 0x0000000002000000
+[mem] 内核镜像末尾 0x000000000027b000  内核文件 628064 B  内存盘 0x0000000002100000  页表 0x0000000002000000
 
 [crypto] sha256 PASS
 [crypto] hmac   PASS
@@ -79,10 +79,10 @@ wfs: volume mounted at 0x0000000002100000 size 131072
 [hda] irq line=0x000000000000000b
 [hda] amp payload=0x000000000000b04a
 [hda] chime started (48k/16/s2, tag=1)
-[hda] irq n=1 intsts=0x0000000080000010 lpib=0x0000000000000078
-[hda] chime irq_seen=1 waited=57 ok=1
-[hda] chime done lpib=0x0000000000000078
 [hda] record skipped: no ADC/input pin in topology
+[hda] irq n=1 intsts=0x0000000080000010 lpib=0x0000000000000040
+[hda] chime irq_seen=1 waited=57 ok=1
+[hda] chime done lpib=0x0000000000000040
 [hda] ready=1
 [drv] bound=1 pci=6
 [kernel] run hello.wfx
