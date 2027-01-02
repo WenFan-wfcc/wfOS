@@ -1,0 +1,4 @@
+WAV: QEMU audiodev wav, 44.1kHz/16-bit/stereo, data=415168 bytes
+startup(default 5/5 gain0x4A): peak=11980 rms=6300.2
+replay(3/5 gain0x30): peak=7761 rms=4128.4
+muted replay(gain0x30+mute): peak=0 rms=0.0

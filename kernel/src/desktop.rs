@@ -3046,6 +3046,29 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             set_kv(g, cx, cy + 312, cw, "内核", "微内核 · ring0/ring3 隔离");
             set_kv(g, cx, cy + 336, cw, "文件系统", "WFS1");
             set_kv(g, cx, cy + 360, cw, "Windows DLL 兼容层", "Win10/11");
+            let c4 = cy + 430;
+            set_card(g, cx, c4, cw, 126, "音频（Intel HDA）");
+            if crate::hda::ready() {
+                let r1 = c4 + 58;
+                let r2 = c4 + 92;
+                let bxm = cx + cw - 14 - 60;
+                let bxp = cx + cw - 14 - 28;
+                let swx = cx + cw - 14 - 44;
+                let (mx, my) = (st.mx, st.my);
+                g.text(cx + 14, r1, "输出音量", FG);
+                let lv = ["1/5", "2/5", "3/5", "4/5", "5/5"][crate::hda::volume().min(4) as usize];
+                g.text(bxm - 8 - g.text_width(lv), r1, lv, FG);
+                set_step(g, bxm, r1 - 5, "-", hit(bxm, r1 - 5, 26, 24, mx, my));
+                set_step(g, bxp, r1 - 5, "+", hit(bxp, r1 - 5, 26, 24, mx, my));
+                g.text(cx + 14, r2, "静音", FG);
+                set_toggle(g, swx, r2 - 9, crate::hda::mute());
+                let bh = hit(cx + 150, r2 - 6, 130, 26, mx, my);
+                g.round_frame(cx + 150, r2 - 6, 130, 26, 7, ACC, if bh { HOT } else { PANEL });
+                g.text_center(cx + 150, 130, r2, "试听提示音", ACC);
+                g.text(cx + 14, c4 + 116, "HDA DAC/line-out · 48k/16-bit/立体声 · 轮询 DMA", DIM);
+            } else {
+                g.text(cx + 14, c4 + 46, "未检测到受支持的 Intel HDA codec", DIM);
+            }
         }
         1 => {
             g.text(cx, cy, "鼠标与滚轮", ACC);
@@ -5644,6 +5667,44 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                 return;
             }
             i += 1;
+        }
+        if st.setpg == 0 {
+            let c4 = y + 44 + 430;
+            let r1 = c4 + 58;
+            let r2 = c4 + 92;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            if crate::hda::ready() {
+                if hit(bxm, r1 - 5, 26, 24, mx, my) {
+                    crate::hda::volume_down();
+                    slog("[hda] vol=");
+                    slogu(crate::hda::volume() as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(bxp, r1 - 5, 26, 24, mx, my) {
+                    crate::hda::volume_up();
+                    slog("[hda] vol=");
+                    slogu(crate::hda::volume() as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(swx, r2 - 9, 44, 24, mx, my) {
+                    let m = crate::hda::toggle_mute();
+                    slog("[hda] mute=");
+                    slogu(m as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(cx + 150, r2 - 6, 130, 26, mx, my) {
+                    let ok = crate::hda::play_chime();
+                    slog("[hda] replay=");
+                    slogu(ok as u64);
+                    slog("\n");
+                    return;
+                }
+            }
         }
         if st.setpg == 3 {
             let sw = x + w - 214;
