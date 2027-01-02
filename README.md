@@ -11,6 +11,15 @@
 - **未完成（不要当成已支持）**：微信/QQ/WPS/钉钉/抖音只登记官方来源，**未适配、当前不能运行**；完整驱动框架（AML/IRP/PnP/电源/IOMMU/用户态宿主）、WiFi/GPU、xHCI/EHCI、WFS 可写、BIOS 路径验签、Secure Boot/TPM、第一方记事本/计算器等仍未做。
 - 逐项清单与证据索引：[docs/2.2-交付与边界.md](docs/2.2-交付与边界.md)。交接包：`M:\WFOS\handoff` / `M:\WFOS\handoff-2.2-20270102-hda.zip`。
 
+
+## 支持 wfOS（爱发电 / B 站）
+
+- 爱发电主入口（新账号 `wfccpan`）：<https://ifdian.net/a/wfccpan> · 档位：<https://ifdian.net/a/wfccpan/plan>
+- 备用/旧主页（`WenFan_wfcc`）：<https://afdian.com/a/WenFan_wfcc>
+- B 站主页：<https://space.bilibili.com/3546867283528001>
+- 赞助页：<https://pay.mcwfcc.win/>（赞助档位跳转爱发电；网盘扩容/定制服务可先在下单页登记订单号，再到爱发电支持并备注订单号，站长确认后发兑换码/交付）
+- 说明：新账号尚未完成实名认证/收款方式，需站长本人完善；收入以实际确认订单/爱发电记录为准，不虚报。旧 `WenFan_wfcc` 仅备用。
+
 ## 能做什么
 
 - **插盘即开**：镜像写入光盘或 U 盘，开机自启，几十秒进桌面；不安装、不分区、不改动原有系统

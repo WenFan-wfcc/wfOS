@@ -6,3 +6,7 @@
 - 测试兑换码已用 CF API 从 PAN_KV（namespace 121757ad9585426ba36dd39d883db8aa，key `code:<CODE>`）删除成功；生产订单目录为空。
 - 公网验收：`https://pay.mcwfcc.win/` 200（含 待站长上传、¥0.00 真实进度）、`https://ht.mcwfcc.win/login` 200、下载站 200 且含 pay 入口、`http://pay.mcwfcc.win/` 301 到 HTTPS。
 - 边界：**用户收款码尚未上传**，页面显示“待站长上传”，当前**无真实订单/无收入**，目标 ¥36/月只是目标；生产后台需用户登录上传收款码后即可开卖。管理员口令未在测试中修改。
+## 2027-01-02 晚更新：入口切换 wfccpan
+- 公开页主入口改为爱发电新账号 `https://ifdian.net/a/wfccpan`（旧 `WenFan_wfcc` 仅备用），显示 B 站 `https://space.bilibili.com/3546867283528001`；赞助档位直接跳爱发电；网盘扩容/定制订单页提示“通过爱发电支持并备注订单号，站长确认后发码”，备用微信/支付宝收款码保留。
+- 生产公网验收：`https://pay.mcwfcc.win/` 200（含 ifdian.net/a/wfccpan、B 站链接、待站长上传备用码、¥0.00 真实进度）；`https://ht.mcwfcc.win/login` 200；`http://64.176.222.138/` 200 且含 wfccpan/B 站入口。
+- 边界不变：无真实付款订单/无收入；未实名/未填收款方式，不代表已可提现。

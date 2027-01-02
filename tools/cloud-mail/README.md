@@ -78,3 +78,6 @@ python3 /root/mail/read_mail.py --code --limit 5 --json
 - 回滚到原转发规则（仅当需要放弃读取/验证码时）：把 `wfcc@mcwfcc.win` 规则 action 改回 `{"type":"forward","value":["p123183120@outlook.com"]}`；备份在 `/root/mail/cf-routing-backup.json`。**不要删除 `wenfan@` 规则或 catch-all。**
 - 更新 Worker 代码：修改 `/root/mail/worker.js` 后按部署时的 multipart 方式（`metadata` + `worker.js`）PUT 到 `accounts/0fce916424fbee11649d83c8f175c055/workers/scripts/wfcc-mail`；令牌绑定为 `plain_text` 类型 `MAIL_TOKEN`（不要用旧式 `vars` 字段，实测不会生效）。
 - 安全红线：仅用于用户本人账号验证码；不要把验证码/令牌写入仓库、handoff、公开日志或对外回复；不要开启开放中继；线上不监听 25 端口。
+## 2027-01-02 晚补充（爱发电新账号）
+- 新爱发电账号 `wfccpan` 使用 `wfcc@mcwfcc.win` 注册，注册验证码邮件已通过本链路读取（具体验证码不写入文档）；`/root/mail/read_mail.py --list/--code` 复核可用。
+- 新账号主页 <https://ifdian.net/a/wfccpan>，密码/API token 在 `/root/wfos-admin/afdian.json`（600，不打印/不入库）；邮箱链路保持不变（Worker `wfcc-mail` + KV + 转发 Outlook）。
