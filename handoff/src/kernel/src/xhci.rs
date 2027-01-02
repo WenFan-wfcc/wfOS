@@ -533,6 +533,44 @@ pub fn init() {
             }
             p += 1;
         }
+        if ND > 0 {
+            ring_pressure();
+        }
         log("init done");
     }
+}
+
+/// 命令环/控制环回绕压测：各入队 70 笔（> 环容量 64），确认 Link TRB/周期翻转后仍成功。
+unsafe fn ring_pressure() {
+    let mut cok = 0usize;
+    let mut cfail = 0usize;
+    let mut i = 0usize;
+    while i < 70 {
+        match ctrl_in_into(0, 0x80, 6, 0x0100, 0, addr_of_mut!(XBUF) as *mut u8, 18) {
+            Some(18) => cok += 1,
+            _ => cfail += 1,
+        }
+        i += 1;
+    }
+    crate::console::puts("[xhci] ctrl wrap ok=");
+    crate::put_num(cok as u64);
+    crate::console::puts(" fail=");
+    crate::put_num(cfail as u64);
+    crate::console::puts("\n");
+    let mut mok = 0usize;
+    let mut mfail = 0usize;
+    i = 0;
+    while i < 70 {
+        if cmd(0, 23, 0).is_some() {
+            mok += 1;
+        } else {
+            mfail += 1;
+        }
+        i += 1;
+    }
+    crate::console::puts("[xhci] cmd wrap ok=");
+    crate::put_num(mok as u64);
+    crate::console::puts(" fail=");
+    crate::put_num(mfail as u64);
+    crate::console::puts("\n");
 }

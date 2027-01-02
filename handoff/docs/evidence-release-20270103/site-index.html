@@ -52,9 +52,9 @@
       <h2 style="margin-top:0">系统镜像</h2>
       <div class="kv">
         <div>文件</div><div><code>wfos-2.2-20270103.iso</code></div>
-        <div>大小</div><div>2,934,784 B</div>
-        <div>版本</div><div>2.2 开发线 · 2027-01-03 构建（main <code>0bdc06d</code> 及之后）</div>
-        <div>SHA-256</div><div class="hash">bfc13b37c0c37161b6ad4d4f83a32ad46606f9652c35df534eb7781aa2d2df96</div>
+        <div>大小</div><div>2,936,832 B</div>
+        <div>版本</div><div>2.2 开发线 · 2027-01-03 构建（main <code>7a73754</code> 及之后）</div>
+        <div>SHA-256</div><div class="hash">3fed86a50a72a4bad06063c4e265ad56e5fcc0f54fb33b8de9a40c954b640013</div>
       </div>
       <a class="btn" href="/wfos-2.2-20270103.iso">下载 ISO</a>
       <a class="btn ghost" href="/wfos-2.2-20270103.iso.sha256">校验文件</a>
@@ -63,9 +63,9 @@
       <h2 style="margin-top:0">交接包</h2>
       <div class="kv">
         <div>文件</div><div><code>handoff-2.2-20270103.zip</code></div>
-        <div>大小</div><div>13,076,242 B</div>
+        <div>大小</div><div>13,120,374 B</div>
         <div>内容</div><div>源码快照、文档、证据、ISO、测试脚本</div>
-        <div>SHA-256</div><div class="hash">0bd4dd9cc90152eda0d75f012fe6eb0f8ede3e61cbebaf0735fbc40ca2f5b21b</div>
+        <div>SHA-256</div><div class="hash">7f60e72d5789deca82704bdb4ae357f843976f45f22c31c2f69fc1567e71ac95</div>
       </div>
       <a class="btn" href="/handoff-2.2-20270103.zip">下载交接包</a>
       <a class="btn ghost" href="/handoff-2.2-20270103.zip.sha256">校验文件</a>
@@ -96,7 +96,7 @@ qemu-system-x86_64 -m 512 -cdrom wfos-2.2-20270103.iso -boot d -display none -vg
     <ul>
       <li><span class="ok">✔</span> 配置盘 v3 + WFA 包体持久化（提交式更新、坏槽跳过、gen 选择、第 6 暂存槽）、NVMe 配置盘、配置盘自动排除安装器候选。</li>
       <li><span class="ok">✔</span> UHCI + HID 键鼠（含两级 Hub）、<b>xHCI</b> 根端口 HID 键鼠（含 Link TRB 环回绕）；PS/2 回退。</li>
-      <li><span class="ok">✔</span> Intel HDA 音频（实际 PCI IRQ 11 流完成中断、启动三音提示、音量/静音设置并持久化到 LBA4/5 双副本，主副本损坏回退）。</li>
+      <li><span class="ok">✔</span> Intel HDA 音频（实际 PCI IRQ 11 流完成中断、启动三音提示、音量/静音持久化 LBA4/5；hda-duplex ADC 采集流静音自检为部分完成，未验证非静音音频）。</li>
       <li><span class="ok">✔</span> ACPI/PCI、e1000 网络、内置 TLS 1.2 客户端（真实 Cloudflare 证书链/通配符 SAN 修复）、WFO <code>wfo://live</code> 在线拉取。</li>
       <li><span class="ok">✔</span> WFS1 内存盘可写（create/remove/readback）+ 配置盘用户文本文件持久化（<code>note.txt</code>、shell <code>wls/wnew/wcat/wrm</code>）；记事本/计算器/WFO/文凡 Office/图片查看器/3D 演示/文凡安全。</li>
       <li><span class="ok">✔</span> 可选命令行安装与安装状态持久化（LBA6/7 双副本）；owner 签名信任链、UEFI 验签 + img_ver 防回滚；BIOS 严格策略构建可拒绝未验签路径。</li>
