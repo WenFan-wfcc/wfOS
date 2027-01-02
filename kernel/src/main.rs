@@ -4,6 +4,7 @@
 mod arch;
 mod console;
 mod bsod;
+mod drivers;
 mod desktop;
 mod font;
 mod inflate;
@@ -305,6 +306,16 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog(" PASS / ");
         desktop::slogu(f as u64);
         desktop::slog(" FAIL\n");
+    }
+    {
+        let (b, p, ok) = drivers::init();
+        desktop::slog("[drv] builtin=");
+        desktop::slogu(b as u64);
+        desktop::slog(" planned=");
+        desktop::slogu(p as u64);
+        desktop::slog(" owner_sig=");
+        desktop::slogu(ok as u64);
+        desktop::slog("\n");
     }
     {
         let (p, f) = peinfo::selftest();

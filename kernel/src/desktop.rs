@@ -2240,7 +2240,7 @@ const SNAV: [&str; 11] = [
     "应用",
     "账户",
     "时间和语言",
-    "游戏",
+    "设备与驱动",
     "辅助功能",
     "隐私和安全性",
     "wfOS 更新",
@@ -2311,9 +2311,12 @@ fn nav_icon(g: &Screen, x: i32, y: i32, i: usize, c: u32) {
             g.rect(x + 7, y + 7, 4, 1, c);
         }
         7 => {
-            g.round(x, y + 4, 15, 8, 4, c);
-            g.circle(x + 5, y + 8, 2, 0x00FFFFFF);
-            g.circle(x + 11, y + 6, 1, 0x00FFFFFF);
+            g.round_frame(x + 3, y + 2, 10, 11, 2, c, 0x00FFFFFF);
+            g.rect(x + 6, y + 5, 4, 5, c);
+            g.rect(x + 1, y + 4, 2, 2, c);
+            g.rect(x + 13, y + 4, 2, 2, c);
+            g.rect(x + 1, y + 9, 2, 2, c);
+            g.rect(x + 13, y + 9, 2, 2, c);
         }
         8 => {
             g.circle(x + 7, y + 3, 3, c);
@@ -2399,6 +2402,28 @@ fn set_step(g: &Screen, x: i32, y: i32, label: &str, hov: bool) {
     g.round(x, y, 26, 24, 6, if hov { HOT } else { 0x00F3F6FB });
     g.frame(x, y, 26, 24, LINE);
     g.text_center(x, 26, y + 4, label, FG);
+}
+
+fn dec_buf<'a>(v: usize, out: &'a mut [u8; 8]) -> &'a str {
+    let mut d = [0u8; 8];
+    let mut k = 0usize;
+    let mut x = v;
+    if x == 0 {
+        out[0] = b'0';
+        return core::str::from_utf8(&out[..1]).unwrap_or("0");
+    }
+    while x > 0 && k < 8 {
+        d[k] = b'0' + (x % 10) as u8;
+        x /= 10;
+        k += 1;
+    }
+    let mut n = 0usize;
+    while k > 0 {
+        k -= 1;
+        out[n] = d[k];
+        n += 1;
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("0")
 }
 
 static mut DEVP: u8 = 2;
@@ -2701,6 +2726,45 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             let hov2 = hit(bx2, cy + 370, 160, 30, st.mx, st.my);
             g.round_frame(bx2, cy + 366, 160, 30, 8, ACC, if hov2 { HOT } else { PANEL });
             g.text_center(bx2, 160, cy + 373, "加入开发者计划", ACC);
+        }
+        7 => {
+            g.text(cx, cy, "设备与驱动", ACC);
+            let (b, p, ok) = crate::drivers::init();
+            set_card(g, cx, cy + 22, cw, 82, "内置驱动清单");
+            g.circle(cx + 20, cy + 58, 5, if ok { GREEN } else { RED });
+            g.text(cx + 34, cy + 50, if ok { "主人发布签名有效" } else { "驱动清单签名无效" }, if ok { GREEN } else { RED });
+            let mut bb = [0u8; 8];
+            let mut pb = [0u8; 8];
+            let bs = dec_buf(b, &mut bb);
+            let ps = dec_buf(p, &mut pb);
+            g.text(cx + 34, cy + 72, "内置 ", DIM);
+            let mut xx = cx + 34 + g.text_width("内置 ");
+            g.text(xx, cy + 72, bs, FG);
+            xx += g.text_width(bs);
+            g.text(xx, cy + 72, " 项 · 规划中 ", DIM);
+            xx += g.text_width(" 项 · 规划中 ");
+            g.text(xx, cy + 72, ps, FG);
+            xx += g.text_width(ps);
+            g.text(xx, cy + 72, " 项", DIM);
+            let mut ry = cy + 126;
+            for line in crate::drivers::list().lines() {
+                if ry > y + h - 44 {
+                    break;
+                }
+                let mut it = line.split('|');
+                let _id = it.next().unwrap_or("");
+                let cat = it.next().unwrap_or("").trim();
+                let nm = it.next().unwrap_or("").trim();
+                let st = it.next().unwrap_or("").trim();
+                let (tag, col) = if st == "builtin" { ("内置", GREEN) } else { ("规划", AMBER) };
+                g.text(cx + 14, ry, cat, DIM);
+                g.text(cx + 62, ry, nm, FG);
+                let tw = g.text_width(tag);
+                g.text(cx + cw - 14 - tw, ry, tag, col);
+                g.hline(cx, ry + 20, cw, LINE);
+                ry += 28;
+            }
+            g.text(cx + 14, y + h - 34, "内置=随镜像编译；规划=尚未接入，不算已完成", DIM);
         }
         _ => {
             g.text(cx, cy, SNAV[st.setpg as usize], ACC);

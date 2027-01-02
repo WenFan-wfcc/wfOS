@@ -139,6 +139,7 @@ banner=云端推送的一句话
 - 故障屏（蓝屏）：内核 panic 与内核态 CPU 异常统一进入简洁蓝屏——深蓝底、`: (`、标题、停止代码（`KERNEL_PANIC` / `CPU_EXCEPTION`）、文件:行或简短原因、重启提示，并同步串口；不堆寄存器/长错误码。实现 `kernel/src/bsod.rs`，证据见 [docs/evidence-bsod/README.md](docs/evidence-bsod/README.md)。
 - WFA 签名信任根：内核只信 `kernel/src/wfa_key.rs` 中的主人发布公钥（RSA-2048）；私钥在仓库外 `owner-keys/`，不回退开发密钥。`build.sh`/`mkwwfa.py` 自动优先 owner 密钥，安装向导显示“主人发布签名有效”。旧开发密钥签的包会被拒绝。说明见 [docs/签名与信任根.md](docs/签名与信任根.md)，实测见 [docs/evidence-signing/README.md](docs/evidence-signing/README.md)。
 - 持久化地基：`kernel/src/persist.rs` 在 ATA/AHCI 主盘 LBA 0 写带 `WFCFG001` 魔数/版本/FNV 校验的配置扇区，启动恢复鼠标速度、滚轮方向/行数、Ctrl 涟漪；只对已带魔数或全零小盘（≤2MB）启用，不误写大硬盘。测试用 1MB 配置盘：保存后重启 `[cfg] loaded speed=1.25× natural=0 lines=4 ripple=0`。证据见 [docs/evidence-persist/README.md](docs/evidence-persist/README.md)。
+- 内置驱动注册/签名清单：`drivers/builtin.txt` 列出真实内置的 5 项（VBE/GOP、PS/2、ATA/AHCI、e1000/RTL8139、配置盘）与规划中 5 项；构建时 owner 私钥签清单，启动验签（`[drv] builtin=5 planned=5 owner_sig=1`），设置 →「设备与驱动」可视化。证据见 [docs/evidence-drivers/README.md](docs/evidence-drivers/README.md)。这不是完整驱动框架，USB HID/NVMe/HDA/WiFi/GPU 仍为规划。
 
 ## 设置 › 可选功能
 

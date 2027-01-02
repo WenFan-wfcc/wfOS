@@ -23,6 +23,10 @@ else
 fi
 [ -x "$OBJCOPY" ] || { echo "llvm-objcopy 未找到"; exit 1; }
 
+if [ -f drivers/builtin.txt ]; then
+  python3 tools/sign_driver_manifest.py drivers/builtin.txt kernel/src/driver_manifest.rs >&2
+fi
+
 build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
   local tj=${4:-$TARGET}
   echo "== 构建 $1 ==" >&2
