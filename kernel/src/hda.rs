@@ -45,6 +45,14 @@ static mut CORB: A128 = A128([0; 256]);
 static mut RIRB: Rirb = Rirb([0; 512]);
 static mut BDL: Bdl = Bdl([0; BDL_N * 4]);
 static mut CHIME: Chime = Chime([0; CHIME_LEN]);
+#[repr(align(128))]
+struct RecBdl([u32; 4]);
+#[repr(align(4096))]
+struct RecBuf([u8; 4096]);
+static mut REC_BDL: RecBdl = RecBdl([0; 4]);
+static mut REC_BUF: RecBuf = RecBuf([0; 4096]);
+static mut ADC_NID: u32 = 0;
+static mut PIN_IN_NID: u32 = 0;
 static mut BASE: u32 = 0;
 static mut CORB_WP: u32 = 0;
 static mut RIRB_RP: u32 = 0;
@@ -270,6 +278,66 @@ pub fn toggle_mute() -> bool {
     }
 }
 
+unsafe fn record_selftest(base: u32) {
+    let adc = ADC_NID;
+    let pin = PIN_IN_NID;
+    if adc == 0 || pin == 0 {
+        log("record skipped: no ADC/input pin in topology");
+        return;
+    }
+    let sd_in = base + 0x80; // 输入流 0（ISS=4 时位于 0x80）
+    let rb = addr_of_mut!(REC_BUF) as u32;
+    let bp = addr_of_mut!(REC_BDL) as *mut u32;
+    write_volatile(bp.add(0), rb);
+    write_volatile(bp.add(1), 0);
+    write_volatile(bp.add(2), 4096);
+    write_volatile(bp.add(3), 0);
+    // ADC 与输入 pin 上电 + 输入引脚使能 + ADC 选择流标签 2/通道 0 + 48k/16bit/stereo
+    set_codec_power(adc);
+    set_codec_power(pin);
+    let _ = verb((pin << 20) | (0x707 << 8) | 0x20);
+    let _ = verb((adc << 20) | (0x706 << 8) | 0x20);
+    let _ = verb((adc << 20) | (0x2 << 16) | 0x0011);
+    w32(sd_in + SD_CTL, 1);
+    delay_ms(2);
+    w32(sd_in + SD_CTL, 0);
+    delay_ms(2);
+    w32(sd_in + SD_CBL, 4096);
+    w16(sd_in + SD_LVI, 0);
+    w16(sd_in + SD_FORMAT, 0x0011);
+    w32(sd_in + SD_BDLPL, addr_of!(REC_BDL) as u32);
+    w32(sd_in + SD_BDLPU, 0);
+    fence(Ordering::SeqCst);
+    w32(sd_in + SD_CTL, (2 << 20) | 0x2);
+    delay_ms(220);
+    let lpib = r32(sd_in + SD_LPIB);
+    let ctl_now = r32(sd_in + SD_CTL);
+    w32(sd_in + SD_CTL, 0);
+    let buf = &*(addr_of!(REC_BUF) as *const [u8; 4096]);
+    let mut nz = 0usize;
+    let mut sum = 0i64;
+    let mut i = 0usize;
+    while i < 4096 {
+        if buf[i] != 0 {
+            nz += 1;
+        }
+        sum += (buf[i] as i16) as i64;
+        i += 1;
+    }
+    crate::console::puts("[hda] rec adc=");
+    crate::put_num(adc as u64);
+    crate::console::puts(" pin=");
+    crate::put_num(pin as u64);
+    crate::console::puts(" lpib=");
+    crate::put_num(lpib as u64);
+    crate::console::puts(" ctl=0x");
+    crate::put_hex(ctl_now as u64);
+    crate::console::puts(" nonzero=");
+    crate::put_num(nz as u64);
+    crate::console::puts("\n");
+    let _ = sum;
+}
+
 #[no_mangle]
 pub extern "C" fn hda_irq_handler() {
     unsafe {
@@ -430,6 +498,29 @@ pub fn init() {
             log("unexpected widget topology, skipped");
             return;
         }
+        // 扫描 codec widget：寻找 ADC(type=1) 与输入 pin(type=4 且非 NID3 输出 pin)
+        let nc = verb(0x000F_0004);
+        let mut start = (nc & 0xFF) as u32;
+        let mut count = ((nc >> 8) & 0xFF) as u32;
+        if start == 0 || count == 0 || count > 16 {
+            start = 1;
+            count = 12;
+        }
+        let mut nid = start;
+        let last = start.saturating_add(count.min(24));
+        while nid < last {
+            let cap = verb((nid << 20) | 0xF_0009);
+            let ty = (cap >> 20) & 0xF;
+            if ty == 1 && ADC_NID == 0 {
+                ADC_NID = nid;
+            } else if ty == 4 && nid != 3 && PIN_IN_NID == 0 {
+                PIN_IN_NID = nid;
+            }
+            nid += 1;
+        }
+        loghex("codec nodecount", nc);
+        loghex("adc nid", ADC_NID);
+        loghex("input pin", PIN_IN_NID);
         set_codec_power(1);
         set_codec_power(2);
         set_codec_power(3);
@@ -493,6 +584,7 @@ pub fn init() {
         crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_HDA);
         log("chime started (48k/16/s2, tag=1)");
         start_chime();
+        record_selftest(base);
     }
 }
 
