@@ -26,6 +26,24 @@ static mut HPET: bool = false;
 static mut MCFG: bool = false;
 static mut FADT: bool = false;
 static mut IOAPIC_ADDR: u32 = 0;
+static mut HINT: u64 = 0;
+
+pub fn set_hint(a: u64) {
+    unsafe { HINT = a };
+}
+
+fn rsdp_ok(p: u64) -> bool {
+    if p == 0 || p >= 0x1_0000_0000 || unsafe { r64(p) } != 0x2052_5450_2044_5352_u64 {
+        return false;
+    }
+    let len = if unsafe { r8(p + 15) } >= 2 {
+        let l = unsafe { r32(p + 20) } as usize;
+        if l >= 36 { l } else { 20 }
+    } else {
+        20
+    };
+    csum(p, len)
+}
 
 fn csum(base: u64, len: usize) -> bool {
     if len == 0 || len > 0x10_0000 {
@@ -112,11 +130,16 @@ pub fn init() -> usize {
             return TABLES;
         }
         DONE = true;
-        let rsdp = match find_rsdp() {
+        let hinted = HINT;
+        let rsdp = if rsdp_ok(hinted) {
+            hinted
+        } else {
+            match find_rsdp() {
             Some(a) => a,
             None => {
                 TABLES = 0;
                 return 0;
+            }
             }
         };
         let rev = r8(rsdp + 15);

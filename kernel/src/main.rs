@@ -61,6 +61,8 @@ pub struct BootInfo {
     e820n: u32,
     e820a: u32,
     map_top: u64,
+    verified: u32,
+    rsdp: u64,
 }
 
 // 2.1.x 高位布局：内核 0x100000，页表 0x2000000，WFS 内存盘 0x2100000。
@@ -321,6 +323,12 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog("\n");
     }
     {
+        let bi = unsafe { &*(0x5000 as *const BootInfo) };
+        desktop::slog("[boot] uefi_verified=");
+        desktop::slogu(if bi.magic == 0x3446_4857 { bi.verified as u64 } else { 0 });
+        desktop::slog("\n");
+    }
+    {
         let (b, w, o, ok) = catalog::init();
         desktop::slog("[catalog] builtin=");
         desktop::slogu(b as u64);
@@ -339,6 +347,8 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog("\n");
     }
     {
+        let bi = unsafe { &*(0x5000 as *const BootInfo) };
+        acpi::set_hint(if bi.magic == 0x3446_4857 { bi.rsdp } else { 0 });
         let n = acpi::init();
         desktop::slog("[acpi] tables=");
         desktop::slogu(n as u64);

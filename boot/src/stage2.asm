@@ -250,6 +250,9 @@ vbe_init:
 
 load_image:
     mov dword [BOOTINFO], 0x34464857
+    mov dword [BOOTINFO+48], 0
+    mov dword [BOOTINFO+56], 0
+    mov dword [BOOTINFO+60], 0
     xor ax, ax
     mov es, ax
     cmp byte [0x4FF4], 1
