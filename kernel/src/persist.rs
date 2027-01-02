@@ -18,6 +18,11 @@ const OFF_MAC: usize = 44;
 const OFF_UNAME: usize = 48;
 const OFF_ULEN: usize = 72;
 const OFF_SUM2: usize = 76;
+const OFF_WFAN: usize = 80;
+const OFF_WFA: usize = 84;
+const WFA_ENTRY: usize = 76;
+const MAX_WFA: usize = 5;
+const OFF_SUM3: usize = 464;
 
 static mut DISK: Option<Disk> = None;
 static mut SETUP: bool = false;
@@ -125,6 +130,46 @@ pub fn load() {
                 crate::desktop::slog("\n");
                 return;
             }
+            if ver == 3 && rd32(&buf, OFF_SUM3) == sum_n(&buf, OFF_SUM3) {
+                load_mouse(&buf);
+                SETUP = rd32(&buf, OFF_SETUP) != 0;
+                crate::desktop::persist_set_wp(rd32(&buf, OFF_WP) as u8);
+                crate::desktop::persist_set_names(rd32(&buf, OFF_NAMES) != 0);
+                crate::desktop::persist_set_mac(rd32(&buf, OFF_MAC) != 0);
+                let ul = (rd32(&buf, OFF_ULEN) as usize).min(24);
+                let mut s = [0u8; 24];
+                let mut i = 0;
+                while i < ul { s[i] = buf[OFF_UNAME + i]; i += 1; }
+                if let Ok(nm) = core::str::from_utf8(&s[..ul]) { crate::desktop::persist_set_user(nm); }
+                let n = (rd32(&buf, OFF_WFAN) as usize).min(MAX_WFA);
+                let mut wi = 0usize;
+                while wi < n {
+                    let o = OFF_WFA + wi * WFA_ENTRY;
+                    let idn = (buf[o + 28] as usize).min(28);
+                    let vern = (buf[o + 45] as usize).min(16);
+                    let namen = (buf[o + 74] as usize).min(28);
+                    let id = &buf[o..o + idn];
+                    let vv = &buf[o + 29..o + 29 + vern];
+                    let nnn = &buf[o + 46..o + 46 + namen];
+                    crate::wfa::restore_reg(nnn, vv, id);
+                    wi += 1;
+                }
+                DISK = Some(d);
+                crate::desktop::slog("[cfg] v3 loaded setup=");
+                crate::desktop::slogu(SETUP as u64);
+                crate::desktop::slog(" wp=");
+                crate::desktop::slogu(rd32(&buf, OFF_WP) as u64);
+                crate::desktop::slog(" names=");
+                crate::desktop::slogu(rd32(&buf, OFF_NAMES) as u64);
+                crate::desktop::slog(" mac=");
+                crate::desktop::slogu(rd32(&buf, OFF_MAC) as u64);
+                crate::desktop::slog(" wfa=");
+                crate::desktop::slogu(n as u64);
+                crate::desktop::slog(" user=");
+                crate::desktop::slog(crate::desktop::uname_str());
+                crate::desktop::slog("\n");
+                return;
+            }
             crate::desktop::slog("[cfg] bad checksum/version, ignored\n");
         } else if blank(&buf) && d.sectors > 0 && d.sectors <= 4096 {
             DISK = Some(d);
@@ -141,7 +186,7 @@ pub fn save() {
         };
         let mut buf = [0u8; 512];
         buf[0..8].copy_from_slice(MAGIC);
-        wr32(&mut buf, OFF_VER, 2);
+        wr32(&mut buf, OFF_VER, 3);
         wr32(&mut buf, OFF_SPEED, crate::mouse::speed_idx() as u32);
         wr32(&mut buf, OFF_NAT, crate::mouse::natural() as u32);
         wr32(&mut buf, OFF_LINES, crate::mouse::lines() as u32);
@@ -156,6 +201,28 @@ pub fn save() {
         wr32(&mut buf, OFF_ULEN, ul as u32);
         let s = sum_n(&buf, OFF_SUM2);
         wr32(&mut buf, OFF_SUM2, s);
+        // v3: 追加 WFA 已安装登记（最多 5 条；id/版本/名称）
+        let wn = crate::wfa::count().min(MAX_WFA);
+        wr32(&mut buf, OFF_WFAN, wn as u32);
+        let mut wi = 0usize;
+        while wi < wn {
+            let o = OFF_WFA + wi * WFA_ENTRY;
+            let id = crate::wfa::reg_id(wi);
+            let vv = crate::wfa::reg_ver(wi);
+            let nm = crate::wfa::reg_name(wi);
+            let il = id.len().min(28);
+            let vl = vv.len().min(16);
+            let nl = nm.len().min(28);
+            buf[o..o + il].copy_from_slice(&id[..il]);
+            buf[o + 28] = il as u8;
+            buf[o + 29..o + 29 + vl].copy_from_slice(&vv[..vl]);
+            buf[o + 45] = vl as u8;
+            buf[o + 46..o + 46 + nl].copy_from_slice(&nm[..nl]);
+            buf[o + 74] = nl as u8;
+            wi += 1;
+        }
+        let s3 = sum_n(&buf, OFF_SUM3);
+        wr32(&mut buf, OFF_SUM3, s3);
         if ata::write(d, 0, &buf) {
             crate::desktop::slog("[cfg] saved setup=");
             crate::desktop::slogu(crate::desktop::persist_setup_done() as u64);
@@ -167,6 +234,8 @@ pub fn save() {
             crate::desktop::slogu(crate::desktop::persist_mac() as u64);
             crate::desktop::slog(" user=");
             crate::desktop::slog(crate::desktop::uname_str());
+            crate::desktop::slog(" wfa=");
+            crate::desktop::slogu(wn as u64);
             crate::desktop::slog("\n");
         } else {
             crate::desktop::slog("[cfg] save failed\n");

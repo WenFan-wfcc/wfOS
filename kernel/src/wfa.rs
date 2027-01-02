@@ -227,6 +227,24 @@ pub fn reg_name(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { 
 pub fn reg_ver(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { &REG[i].ver[..REG[i].vern as usize] } } }
 pub fn reg_id(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { &REG[i].id[..REG[i].idn as usize] } } }
 pub fn is_installed(id: &[u8]) -> bool { unsafe { let mut i=0; while i<RN { if eq(&REG[i].id[..REG[i].idn as usize], id) { return true; } i+=1; } false } }
+/// 启动时从配置盘恢复安装登记；不重新安装包体，只恢复已安装状态与聊天模块开关。
+pub fn restore_reg(name: &[u8], ver: &[u8], id: &[u8]) -> bool {
+    unsafe {
+        if id.is_empty() || find_reg(id).is_some() || RN >= 8 { return false; }
+        let e = &mut REG[RN];
+        let nn = name.len().min(28); e.name[..nn].copy_from_slice(&name[..nn]); e.namen = nn as u8;
+        let vn = ver.len().min(16); e.ver[..vn].copy_from_slice(&ver[..vn]); e.vern = vn as u8;
+        let mut ino = 0usize;
+        while ino < id.len().min(28) { e.id[ino] = id[ino]; ino += 1; }
+        e.idn = ino as u8;
+        RN += 1;
+        if eq(id, b"wfc.chat") { crate::chat::set_pkg(true); }
+        true
+    }
+}
+pub fn open_chat() {
+    open_pkg(b"\xE6\x96\x87\xE5\x87\xA1\xE8\x81\x8A\xE5\xA4\xA9-1.0.0.wfa");
+}
 fn find_reg(id: &[u8]) -> Option<usize> { unsafe { let mut i=0; while i<RN { if eq(&REG[i].id[..REG[i].idn as usize], id) { return Some(i); } i+=1; } None } }
 fn register(p: &Pkg) -> bool {
     unsafe {
@@ -553,10 +571,12 @@ pub fn poll() {
             let id = &p.id[..p.idn as usize];
             unregister(id);
             if eq(id, b"wfc.chat") { crate::chat::set_pkg(false); }
+            crate::persist::save();
             WI = S_UNDONE;
         } else {
             if register(p) {
                 if eq(&p.id[..p.idn as usize], b"wfc.chat") { crate::chat::set_pkg(true); }
+                crate::persist::save();
                 WI = S_DONE;
             } else { msg("已安装数量已达上限，无法登记"); WI = S_FAIL; }
         }

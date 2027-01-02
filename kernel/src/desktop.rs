@@ -3178,9 +3178,10 @@ fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
         let nm = it.next().unwrap_or("").trim();
         let cat = it.next().unwrap_or("").trim();
         let st = it.next().unwrap_or("").trim();
+        let installed = crate::wfa::is_installed(b"wfc.chat");
         g.text(cx0, cy, nm, FG);
         g.text(cx0 + 140, cy, cat, DIM);
-        g.text(cx0 + 210, cy, st, GREEN);
+        g.text(cx0 + 210, cy, if installed { "已安装" } else { st }, GREEN);
         cy += 22;
     }
     cy += 8;
@@ -5405,6 +5406,14 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                 if kk == 4 && hit(x + ww - 112, y + 38, 88, 26, mx, my) {
                     crate::store::refresh();
                     return;
+                }
+                if kk == 4 {
+                    let (bi, _, _, _) = crate::catalog::init();
+                    let wfa_y = y + 84 + 22 + (((bi + 1) / 2) as i32) * 22 + 8 + 22;
+                    if hit(x + 24, wfa_y - 4, ww - 48, 28, mx, my) {
+                        crate::wfa::open_chat();
+                        return;
+                    }
                 }
                 if kk == 9 && hit(x + ww - 176, y + 254, 160, 40, mx, my) {
                     sec_scan();
