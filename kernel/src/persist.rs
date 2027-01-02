@@ -126,6 +126,7 @@ const PKG_MAGIC: &[u8; 8] = b"WFPK0001";
 const PKG_AREA_LBA: u64 = 16;
 const PKG_SLOT_SECS: u64 = 128;
 const PKG_SLOTS: usize = 5;
+const PKG_EXTRA_LBA: u64 = 1170; // 位于用户文件元数据 LBA1169 之后的空闲区，1MB 配置盘可用第 6 暂存槽
 const PKG_HDR: usize = 512;
 const PKG_MAX: usize = (PKG_SLOT_SECS as usize - 1) * 512;
 const POFF_LEN: usize = 12;
@@ -139,7 +140,15 @@ const POFF_SHA: usize = 148;
 const POFF_GEN: usize = 180;
 
 fn pkg_lba(slot: usize) -> u64 {
-    PKG_AREA_LBA + slot as u64 * PKG_SLOT_SECS
+    if slot < PKG_SLOTS {
+        PKG_AREA_LBA + slot as u64 * PKG_SLOT_SECS
+    } else {
+        PKG_EXTRA_LBA + (slot - PKG_SLOTS) as u64 * PKG_SLOT_SECS
+    }
+}
+
+fn pkg_nslots(d: &Disk) -> usize {
+    if d.sectors >= PKG_EXTRA_LBA + PKG_SLOT_SECS { PKG_SLOTS + 1 } else { PKG_SLOTS }
 }
 
 fn pkg_area_ok(d: &Disk) -> bool {
@@ -160,9 +169,10 @@ pub fn pkg_save(id: &[u8], name: &[u8], fname: &[u8], data: &[u8]) -> bool {
         let mut old_slot = usize::MAX;
         let mut empty = usize::MAX;
         let mut max_gen = 0u32;
+        let nslots = pkg_nslots(d);
         let mut i = 0usize;
         let mut h = [0u8; 512];
-        while i < PKG_SLOTS {
+        while i < nslots {
             if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
                 let g = rd32(&h, POFF_GEN);
                 if g > max_gen { max_gen = g; }
@@ -284,10 +294,11 @@ pub fn pkg_load_named(fname: &[u8], out: &mut [u8; 65536]) -> Option<usize> {
         let mut best_slot = usize::MAX;
         let mut best_gen = 0u32;
         let mut best_len = 0usize;
+        let nslots = pkg_nslots(d);
         let mut i = 0usize;
         let mut h = [0u8; 512];
         let mut best_data = [0u8; 65536];
-        while i < PKG_SLOTS {
+        while i < nslots {
             if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
                 let fl = (h[POFF_FNAMELEN] as usize).min(64);
                 if fl == fname.len() && &h[POFF_FNAME..POFF_FNAME + fl] == fname {
@@ -358,10 +369,11 @@ pub fn pkg_erase(id: &[u8]) -> bool {
         if !pkg_area_ok(d) || id.is_empty() {
             return false;
         }
+        let nslots = pkg_nslots(d);
         let mut i = 0usize;
         let mut h = [0u8; 512];
         let mut any = false;
-        while i < PKG_SLOTS {
+        while i < nslots {
             if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
                 let il = (h[POFF_IDLEN] as usize).min(28);
                 if il == id.len() && &h[POFF_ID..POFF_ID + il] == id {
@@ -393,9 +405,10 @@ pub fn pkg_count() -> usize {
             return 0;
         }
         let mut n = 0usize;
+        let nslots = pkg_nslots(d);
         let mut i = 0usize;
         let mut h = [0u8; 512];
-        while i < PKG_SLOTS {
+        while i < nslots {
             if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
                 n += 1;
             }
