@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import time
+from PIL import Image, ImageChops
 
 sys.path.insert(0, os.path.dirname(__file__))
 from wfos_auto import QMP
@@ -60,7 +61,7 @@ class Driver:
         self.abs_inject(int(x), int(y), 0)
         time.sleep(delay)
 
-    def drag(self, x0, y0, x1, y1, steps=10, delay=0.08):
+    def drag(self, x0, y0, x1, y1, steps=10, delay=0.15):
         self.abs_inject(int(x0), int(y0), 0)
         time.sleep(0.12)
         self.abs_inject(int(x0), int(y0), 1)
@@ -246,21 +247,33 @@ def interact(d):
 
 def green_top_run(img, scale=2):
     """检测最前台窗口绿色上边框的长水平段，返回逻辑 (x, y, w)。"""
-    px = img.load()
     w, h = img.size
+    mask = ImageChops.difference(img, Image.new('RGB', img.size, (22, 163, 74)))
+    mask = mask.convert('L').point(lambda v: 255 if v == 0 else 0)
+    box = mask.getbbox()
+    if not box:
+        return None
+    min_len, max_len = 540 * scale, 780 * scale
     best = None
-    for y in range(0, min(h, 1400)):
-        x = 0
-        while x < w:
-            if px[x, y] == (22, 163, 74):
-                st = x
-                while x < w and px[x, y] == (22, 163, 74):
-                    x += 1
-                if x - st >= 400 * scale // 2 and (best is None or x - st > best[2]):
-                    best = (st, y, x - st)
-            else:
-                x += 1
+    for y in range(box[1], min(box[3], min(h, 1400 * scale // 2))):
+        rb = mask.crop((0, y, w, y + 1)).getbbox()
+        if rb and min_len <= rb[2] - rb[0] <= max_len and (best is None or rb[2] - rb[0] > best[2]):
+            best = (rb[0], y, rb[2] - rb[0])
     return (best[0] // scale, best[1] // scale, best[2] // scale) if best else None
+
+
+def wait_window(d, retries=20):
+    """等待窗口边框稳定出现（连续两帧一致），避免抓到重绘中间帧。"""
+    prev = None
+    for _ in range(retries):
+        time.sleep(0.3)
+        raw_path = '/tmp/opencode/_probe.png'
+        d.raw('screendump', {'filename': raw_path})
+        win = green_top_run(load(raw_path), d.scale)
+        if win and prev == win:
+            return win
+        prev = win
+    return prev
 
 
 def windows(d):
@@ -268,15 +281,10 @@ def windows(d):
     tb0, tb1 = g['tb'][0], g['tb'][1]
     d.key('esc')
     time.sleep(0.3)
-    d.press(*tb0)
-    win = None
-    for _ in range(30):
-        time.sleep(0.3)
-        raw_path = '/tmp/opencode/_probe.png'
-        d.raw('screendump', {'filename': raw_path})
-        win = green_top_run(load(raw_path), d.scale)
-        if win:
-            break
+    win = wait_window(d, 3)
+    if not win:
+        d.press(*tb0)
+        win = wait_window(d, 30)
     b, _ = d.shot('%s-drag-title-before.png' % d.env)
     win = green_top_run(b, d.scale)
     if not win:
@@ -288,8 +296,19 @@ def windows(d):
     sx, sy = x0 + ww // 2, y0 + 14
     ex, ey = sx - 200, sy + 100
     d.drag(sx, sy, ex, ey, steps=12)
-    a, _ = d.shot('%s-drag-title-after.png' % d.env)
-    win2 = green_top_run(a, d.scale)
+    a = None
+    win2 = None
+    for _ in range(10):
+        raw_path = '/tmp/opencode/_after.png'
+        d.raw('screendump', {'filename': raw_path})
+        a = load(raw_path)
+        win2 = green_top_run(a, d.scale)
+        if win2 and (win2[0] != win[0] or win2[1] != win[1]) and win2[2] == win[2]:
+            break
+        time.sleep(0.25)
+    save_opt(a, os.path.join(EV, '%s-drag-title-after.png' % d.env))
+    r = cursor_detect(a, d.scale)
+    print('SHOT %s-drag-title-after.png cursor=%s win=%s' % (d.env, r[:2] if r else None, win2))
     rec = {'frame': '%s-drag-title-after.png' % d.env,
            'action': '按住标题栏从 (%d,%d) 拖到 (%d,%d)' % (sx, sy, ex, ey),
            'window_before': win, 'window_after': win2, 'expected_delta': [-200, 100],

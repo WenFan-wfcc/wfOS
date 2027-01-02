@@ -26,11 +26,19 @@ fi
 build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
   local tj=${4:-$TARGET}
   echo "== 构建 $1 ==" >&2
-  ( cd "$1" &&
-    RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections" \
-    cargo +nightly build -Zjson-target-spec -Z build-std=core \
-      -Z build-std-features=compiler-builtins-mem \
-      --release --target "$tj" -q ) || { echo "构建失败: $1" >&2; exit 1; }
+  if [ -z "$WFOS_BUILD_STD" ] && rustup target list --installed 2>/dev/null | grep -qx x86_64-unknown-none; then
+    local cm=""
+    case "$1" in user/*) cm="-C code-model=large" ;; esac
+    ( cd "$1" &&
+      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static $cm -A x86_softfloat_sse" \
+      cargo +nightly build --release --target x86_64-unknown-none -q ) || { echo "构建失败: $1" >&2; exit 1; }
+  else
+    ( cd "$1" &&
+      RUSTFLAGS="-C link-arg=-T$ROOT_WIN/$2 -C link-arg=--gc-sections -C relocation-model=static -A x86_softfloat_sse" \
+      cargo +nightly build -Zjson-target-spec -Z build-std=core \
+        -Z build-std-features=compiler-builtins-mem \
+        --release --target "$tj" -q ) || { echo "构建失败: $1" >&2; exit 1; }
+  fi
   find "$1/target" -path "*/release/*" -maxdepth 3 -name "$3" -type f | head -1
 }
 

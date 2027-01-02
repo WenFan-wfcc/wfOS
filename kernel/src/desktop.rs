@@ -4047,6 +4047,9 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                             present_rect(&g, ox, oy, GRID_CELL, GRID_CELL);
                             if nx2 != ox || ny2 != oy { present_rect(&g, nx2, ny2, GRID_CELL, GRID_CELL); }
                         }
+                        // 图标重绘可能覆盖光标像素；补画并提交光标区域。
+                        draw_cursor(&g, st.mx, st.my);
+                        unsafe { present_rect(&g, st.mx - 2, st.my - 2, 20, 27); }
                         partial = true;
                     }
                 }
