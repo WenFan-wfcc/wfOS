@@ -149,6 +149,17 @@ unsafe fn ring_push(ring: *mut Trb, cap: usize, idx: &mut usize, cyc: &mut bool,
     let addr = ring.add(*idx) as u32;
     write_volatile(ring.add(*idx), trb);
     *idx += 1;
+    if *idx >= cap - 1 {
+        // xHCI 环形队列要求末项为 Link TRB（Type=6、TC=1、指向环首）；
+        // 写入当前周期的 Link 后再回绕并翻转生产周期，避免控制器顺序越界读取。
+        let base = ring as u32;
+        let link = Trb([base, 0, 0, (6 << 10) | (1 << 1) | (*cyc as u32)]);
+        write_volatile(ring.add(cap - 1), link);
+        fence(Ordering::SeqCst);
+        *idx = 0;
+        *cyc = !*cyc;
+        crate::console::puts("[xhci] ring wrap\n");
+    }
     addr
 }
 
@@ -162,6 +173,7 @@ unsafe fn next_event() -> Option<Trb> {
     if EVT_IDX >= 64 {
         EVT_IDX = 0;
         EVT_CYC = !EVT_CYC;
+        crate::console::puts("[xhci] evt wrap\n");
     }
     let erdp = (addr_of!(EVT_RING) as u32 + (EVT_IDX as u32) * 16) | 8;
     wr64(RT + RT_IR0 + IR_ERDP, erdp as u64);
