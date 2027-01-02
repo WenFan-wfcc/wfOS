@@ -120,6 +120,99 @@ pub fn note_write(data: &[u8]) -> bool {
     }
 }
 
+// HDA 音量/静音持久化（配置盘 LBA4 主副本 + LBA5 备份副本；避开 LBA0/3 配置、LBA1/2 记事本、LBA4..15 空闲、LBA16 起 WFA）
+const AUDIO_MAGIC: &[u8; 8] = b"WFAUD001";
+const AUDIO_LBA: u64 = 4;
+const AUDIO_LBA_BACKUP: u64 = 5;
+const AUDIO_OFF_VER: usize = 8;
+const AUDIO_OFF_VOL: usize = 12;
+const AUDIO_OFF_MUTE: usize = 16;
+const AUDIO_OFF_SUM: usize = 20;
+
+fn audio_ok(buf: &[u8; 512]) -> bool {
+    &buf[0..8] == AUDIO_MAGIC
+        && rd32(buf, AUDIO_OFF_VER) == 1
+        && rd32(buf, AUDIO_OFF_SUM) == sum_n(buf, AUDIO_OFF_SUM)
+        && rd32(buf, AUDIO_OFF_VOL) <= 4
+        && rd32(buf, AUDIO_OFF_MUTE) <= 1
+}
+
+/// 读取 HDA 音量/静音设置：优先 LBA4 主副本，损坏/缺失回退 LBA5 备份；返回 (音量0..4, 静音, 副本1/2)。
+pub fn audio_load() -> Option<(u8, bool, u8)> {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => return None,
+        };
+        if d.sectors < AUDIO_LBA_BACKUP + 1 {
+            return None;
+        }
+        let mut i = 0usize;
+        while i < 2 {
+            let lba = if i == 0 { AUDIO_LBA } else { AUDIO_LBA_BACKUP };
+            let mut buf = [0u8; 512];
+            if ata::read(d, lba, &mut buf) && audio_ok(&buf) {
+                let vol = rd32(&buf, AUDIO_OFF_VOL) as u8;
+                let mute = rd32(&buf, AUDIO_OFF_MUTE) != 0;
+                crate::hda::restore_settings(vol, mute);
+                crate::desktop::slog("[audio] loaded vol=");
+                crate::desktop::slogu(vol as u64);
+                crate::desktop::slog(" mute=");
+                crate::desktop::slogu(mute as u64);
+                crate::desktop::slog(" copy=");
+                crate::desktop::slogu((i + 1) as u64);
+                crate::desktop::slog("\n");
+                return Some((vol, mute, (i + 1) as u8));
+            }
+            i += 1;
+        }
+        crate::desktop::slog("[audio] defaults vol=4 mute=0\n");
+        None
+    }
+}
+
+/// 写入 HDA 音量/静音：先备份 LBA5 再主 LBA4，并逐扇区回读校验（双副本）。
+pub fn audio_save() -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => return false,
+        };
+        if d.sectors < AUDIO_LBA_BACKUP + 1 {
+            return false;
+        }
+        let mut buf = [0u8; 512];
+        buf[0..8].copy_from_slice(AUDIO_MAGIC);
+        wr32(&mut buf, AUDIO_OFF_VER, 1);
+        wr32(&mut buf, AUDIO_OFF_VOL, crate::hda::volume().min(4) as u32);
+        wr32(&mut buf, AUDIO_OFF_MUTE, crate::hda::mute() as u32);
+        let s = sum_n(&buf, AUDIO_OFF_SUM);
+        wr32(&mut buf, AUDIO_OFF_SUM, s);
+        let mut ok = true;
+        let mut i = 0usize;
+        while i < 2 {
+            let lba = if i == 0 { AUDIO_LBA_BACKUP } else { AUDIO_LBA };
+            if !ata::write(d, lba, &buf) {
+                ok = false;
+            } else {
+                let mut rb = [0u8; 512];
+                if !ata::read(d, lba, &mut rb) || rb != buf {
+                    ok = false;
+                }
+            }
+            i += 1;
+        }
+        crate::desktop::slog("[audio] saved vol=");
+        crate::desktop::slogu(crate::hda::volume() as u64);
+        crate::desktop::slog(" mute=");
+        crate::desktop::slogu(crate::hda::mute() as u64);
+        crate::desktop::slog(" dual=");
+        crate::desktop::slogu(ok as u64);
+        crate::desktop::slog("\n");
+        ok
+    }
+}
+
 // WFA 包体持久化区（配置盘 LBA 16 起，5 个 64KB 槽位；与配置扇区互不影响）
 // 每槽：LBA0 = 头部扇区（WFPK0001 + 长度/名称/文件名/SHA-256），LBA1.. = 包体原文。
 const PKG_MAGIC: &[u8; 8] = b"WFPK0001";

@@ -213,6 +213,18 @@ pub fn set_volume(level: u8) {
     unsafe {
         VOLUME = level.min(4);
         apply_amp();
+        crate::persist::audio_save();
+    }
+}
+
+/// 从配置盘恢复音量/静音（hda::init 调用 apply_amp/提示音前调用；避免反向保存）
+pub fn restore_settings(vol: u8, mute: bool) {
+    unsafe {
+        VOLUME = vol.min(4);
+        MUTE = mute;
+        if READY {
+            apply_amp();
+        }
     }
 }
 
@@ -221,18 +233,33 @@ pub fn mute() -> bool { unsafe { MUTE } }
 
 pub fn volume_up() -> bool {
     unsafe {
-        if VOLUME < 4 { VOLUME += 1; apply_amp(); true } else { false }
+        if VOLUME < 4 {
+            VOLUME += 1;
+            apply_amp();
+            crate::persist::audio_save();
+            true
+        } else {
+            false
+        }
     }
 }
 pub fn volume_down() -> bool {
     unsafe {
-        if VOLUME > 0 { VOLUME -= 1; apply_amp(); true } else { false }
+        if VOLUME > 0 {
+            VOLUME -= 1;
+            apply_amp();
+            crate::persist::audio_save();
+            true
+        } else {
+            false
+        }
     }
 }
 pub fn toggle_mute() -> bool {
     unsafe {
         MUTE = !MUTE;
         apply_amp();
+        crate::persist::audio_save();
         MUTE
     }
 }
@@ -349,7 +376,9 @@ pub fn init() {
         set_codec_power(1);
         set_codec_power(2);
         set_codec_power(3);
-        // DAC 输出音量默认最大（0x4A），不静音
+        // 先恢复配置盘中的音量/静音（若存在），再应用到 DAC；首次启动保持默认 5/5 未静音
+        let _ = crate::persist::audio_load();
+        // DAC 输出音量/静音应用
         apply_amp();
         // 引脚输出使能
         let _ = verb((3 << 20) | (0x707 << 8) | 0x40);
