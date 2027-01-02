@@ -24,6 +24,243 @@ const WFA_ENTRY: usize = 76;
 const MAX_WFA: usize = 5;
 const OFF_SUM3: usize = 464;
 
+// WFA 包体持久化区（配置盘 LBA 16 起，5 个 64KB 槽位；与配置扇区互不影响）
+// 每槽：LBA0 = 头部扇区（WFPK0001 + 长度/名称/文件名/SHA-256），LBA1.. = 包体原文。
+const PKG_MAGIC: &[u8; 8] = b"WFPK0001";
+const PKG_AREA_LBA: u64 = 16;
+const PKG_SLOT_SECS: u64 = 128;
+const PKG_SLOTS: usize = 5;
+const PKG_HDR: usize = 512;
+const PKG_MAX: usize = (PKG_SLOT_SECS as usize - 1) * 512;
+const POFF_LEN: usize = 12;
+const POFF_ID: usize = 16;
+const POFF_IDLEN: usize = 44;
+const POFF_NAME: usize = 45;
+const POFF_NAMELEN: usize = 73;
+const POFF_FNAME: usize = 74;
+const POFF_FNAMELEN: usize = 138;
+const POFF_SHA: usize = 148;
+
+fn pkg_lba(slot: usize) -> u64 {
+    PKG_AREA_LBA + slot as u64 * PKG_SLOT_SECS
+}
+
+fn pkg_area_ok(d: &Disk) -> bool {
+    d.sectors >= PKG_AREA_LBA + PKG_SLOTS as u64 * PKG_SLOT_SECS
+}
+
+/// 把已安装 WFA 包体写入配置盘（同 id 覆盖原槽；卸载后空槽复用）。
+pub fn pkg_save(id: &[u8], name: &[u8], fname: &[u8], data: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return false,
+        };
+        if !pkg_area_ok(d) || data.is_empty() || data.len() > PKG_MAX {
+            crate::desktop::slog("[pkg] save skipped (disk too small or package too large)\n");
+            return false;
+        }
+        let mut slot = usize::MAX;
+        let mut empty = usize::MAX;
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let il = (h[POFF_IDLEN] as usize).min(28);
+                if il == id.len() && &h[POFF_ID..POFF_ID + il] == id {
+                    slot = i;
+                    break;
+                }
+            } else if empty == usize::MAX {
+                empty = i;
+            }
+            i += 1;
+        }
+        if slot == usize::MAX {
+            slot = empty;
+        }
+        if slot == usize::MAX {
+            crate::desktop::slog("[pkg] save failed: no free slot\n");
+            return false;
+        }
+        let mut hdr = [0u8; 512];
+        hdr[0..8].copy_from_slice(PKG_MAGIC);
+        wr32(&mut hdr, 8, 1);
+        wr32(&mut hdr, POFF_LEN, data.len() as u32);
+        let il = id.len().min(28);
+        hdr[POFF_ID..POFF_ID + il].copy_from_slice(&id[..il]);
+        hdr[POFF_IDLEN] = il as u8;
+        let nl = name.len().min(28);
+        hdr[POFF_NAME..POFF_NAME + nl].copy_from_slice(&name[..nl]);
+        hdr[POFF_NAMELEN] = nl as u8;
+        let fl = fname.len().min(64);
+        hdr[POFF_FNAME..POFF_FNAME + fl].copy_from_slice(&fname[..fl]);
+        hdr[POFF_FNAMELEN] = fl as u8;
+        let sha = crate::crypto::sha256(data);
+        hdr[POFF_SHA..POFF_SHA + 32].copy_from_slice(&sha);
+        if !ata::write(d, pkg_lba(slot), &hdr) {
+            crate::desktop::slog("[pkg] header write failed\n");
+            return false;
+        }
+        let mut off = 0usize;
+        let mut sec = 0usize;
+        let data_lba = pkg_lba(slot) + 1;
+        while off < data.len() {
+            let mut b = [0u8; 512];
+            let n = (data.len() - off).min(512);
+            b[..n].copy_from_slice(&data[off..off + n]);
+            if !ata::write(d, data_lba + sec as u64, &b) {
+                crate::desktop::slog("[pkg] data write failed\n");
+                return false;
+            }
+            off += n;
+            sec += 1;
+        }
+        // 回读校验：逐扇区与源数据比对
+        let mut ok = true;
+        let mut rb = [0u8; 512];
+        off = 0;
+        sec = 0;
+        while off < data.len() {
+            if !ata::read(d, data_lba + sec as u64, &mut rb) {
+                ok = false;
+                break;
+            }
+            let n = (data.len() - off).min(512);
+            if &rb[..n] != &data[off..off + n] {
+                ok = false;
+                break;
+            }
+            off += n;
+            sec += 1;
+        }
+        crate::desktop::slog("[pkg] saved slot=");
+        crate::desktop::slogu(slot as u64);
+        crate::desktop::slog(" len=");
+        crate::desktop::slogu(data.len() as u64);
+        crate::desktop::slog(" verify=");
+        crate::desktop::slogu(ok as u64);
+        crate::desktop::slog(" name=");
+        crate::desktop::slog(name_str(name));
+        crate::desktop::slog("\n");
+        ok
+    }
+}
+
+fn name_str(b: &[u8]) -> &str {
+    core::str::from_utf8(b).unwrap_or("?")
+}
+
+/// 按磁盘上的原始文件名寻找持久化包体，读回并校验 SHA-256；返回包体长度。
+pub fn pkg_load_named(fname: &[u8], out: &mut [u8; 65536]) -> Option<usize> {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return None,
+        };
+        if !pkg_area_ok(d) || fname.is_empty() || fname.len() > 64 {
+            return None;
+        }
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let fl = (h[POFF_FNAMELEN] as usize).min(64);
+                if fl == fname.len() && &h[POFF_FNAME..POFF_FNAME + fl] == fname {
+                    let len = rd32(&h, POFF_LEN) as usize;
+                    if len > PKG_MAX || len == 0 {
+                        return None;
+                    }
+                    let mut off = 0usize;
+                    let mut sec = 0u64;
+                    while off < len {
+                        let mut b = [0u8; 512];
+                        if !ata::read(d, pkg_lba(i) + 1 + sec, &mut b) {
+                            return None;
+                        }
+                        let n = (len - off).min(512);
+                        out[off..off + n].copy_from_slice(&b[..n]);
+                        off += n;
+                        sec += 1;
+                    }
+                    let sha = crate::crypto::sha256(&out[..len]);
+                    if sha[..] != h[POFF_SHA..POFF_SHA + 32] {
+                        crate::desktop::slog("[pkg] restored body hash mismatch, ignored\n");
+                        return None;
+                    }
+                    crate::desktop::slog("[wfa] package restored from config disk slot=");
+                    crate::desktop::slogu(i as u64);
+                    crate::desktop::slog(" len=");
+                    crate::desktop::slogu(len as u64);
+                    crate::desktop::slog(" name=");
+                    crate::desktop::slog(name_str(fname));
+                    crate::desktop::slog("\n");
+                    return Some(len);
+                }
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
+/// 卸载时擦除该 id 的持久化包体头部（数据区保留但不再可加载）。
+pub fn pkg_erase(id: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return false,
+        };
+        if !pkg_area_ok(d) || id.is_empty() {
+            return false;
+        }
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let il = (h[POFF_IDLEN] as usize).min(28);
+                if il == id.len() && &h[POFF_ID..POFF_ID + il] == id {
+                    let z = [0u8; 512];
+                    if ata::write(d, pkg_lba(i), &z) {
+                        crate::desktop::slog("[pkg] erased slot=");
+                        crate::desktop::slogu(i as u64);
+                        crate::desktop::slog(" id=");
+                        crate::desktop::slog(name_str(id));
+                        crate::desktop::slog("\n");
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+}
+
+/// 磁盘上当前有效的 WFA 包体数量（启动日志用）。
+pub fn pkg_count() -> usize {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return 0,
+        };
+        if !pkg_area_ok(d) {
+            return 0;
+        }
+        let mut n = 0usize;
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                n += 1;
+            }
+            i += 1;
+        }
+        n
+    }
+}
+
 static mut DISK: Option<Disk> = None;
 static mut SETUP: bool = false;
 

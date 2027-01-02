@@ -82,13 +82,18 @@ if [ -z "$SIGN_KEY" ]; then
 fi
 python3 tools/mkwwfa.py build "packages/文凡聊天" -o "$OUT/文凡聊天-1.0.0.wfa" --key "$SIGN_KEY" --sign --verify >&2
 
-python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 44 \
-  "hello.wfx=$OUT/hello.wfx" "pehost.wfx=$OUT/pehost.wfx" "attack.wfx=$OUT/attack.wfx" \
-  "demo.exe=$OUT/demo.exe" "demo32.exe=$OUT/demo32.exe" \
-  "readme.txt=$OUT/readme-x64.txt" \
-  "font.ttf=build/assets/font.ttf" \
-  "cloud.cfg=build/assets/cloud.cfg" \
-  "文凡聊天-1.0.0.wfa=$OUT/文凡聊天-1.0.0.wfa"
+RAM_FILES=(
+  "hello.wfx=$OUT/hello.wfx" "pehost.wfx=$OUT/pehost.wfx" "attack.wfx=$OUT/attack.wfx"
+  "demo.exe=$OUT/demo.exe" "demo32.exe=$OUT/demo32.exe"
+  "readme.txt=$OUT/readme-x64.txt"
+  "font.ttf=build/assets/font.ttf"
+  "cloud.cfg=build/assets/cloud.cfg"
+)
+# 测试用：WFOS_NO_CHAT_PKG=1 时不在 ramdisk 放聊天 WFA，用配置盘里的持久化包体走恢复路径
+if [ -z "${WFOS_NO_CHAT_PKG:-}" ]; then
+  RAM_FILES+=("文凡聊天-1.0.0.wfa=$OUT/文凡聊天-1.0.0.wfa")
+fi
+python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 44 "${RAM_FILES[@]}"
 
 # 系统镜像签名清单：UEFI 引导器启动时用 owner 公钥验签并比对外核/内存盘 SHA-256
 python3 tools/sign_image_manifest.py "$OUT/kernel.bin" "$OUT/ramdisk.wfs" "$OUT/image.sig" >&2

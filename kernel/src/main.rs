@@ -233,6 +233,11 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     }
     probe_disk();
     persist::load();
+    {
+        desktop::slog("[pkg] stored=");
+        desktop::slogu(persist::pkg_count() as u64);
+        desktop::slog("\n");
+    }
 
     if RAMDISK_SRC != RAMDISK {
         unsafe {

@@ -1,0 +1,6 @@
+﻿cfg_wfa2.img (1 MB IDE config disk, after store install + reboot + repair-from-persisted-body)
+LBA0 magic: WFCFG001  version: 3  wfa_count: 1
+LBA16 header magic: WFPK0001
+len: 3248  id: wfc.chat  name: 文凡聊天  fname: 文凡聊天-1.0.0.wfa
+sha256-in-header: 013ce133bba652e451f0c5af3eed94430f02da20a22aaad24b0985255f325b2d00
+cfg_wfa2_unins.img (after uninstall): LBA16 magic after erase = blank(null), wfa_count = 0

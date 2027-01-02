@@ -12,6 +12,9 @@ const MAX_FILES: usize = 16;
 
 #[link_section = ".bigbss"]
 static mut BUF: [u8; 65536] = [0; 65536];
+static mut PKGLEN: usize = 0;
+static mut PKGFILE: [u8; 64] = [0; 64];
+static mut PKGFILEN: usize = 0;
 
 pub const ERR_OK: u8 = 0;
 pub const ERR_SHORT: u8 = 1;
@@ -308,13 +311,26 @@ fn read_file(name: &[u8]) -> usize {
     if !w.valid() { return 0; }
     let nm = match core::str::from_utf8(name) { Ok(v) => v, Err(_) => return 0 };
     if nm.is_empty() { return 0; }
-    let ino = match w.find(nm) { Some(v) => v, None => return 0 };
+    let ino = match w.find(nm) {
+        Some(v) => v,
+        None => {
+            // ramdisk 中没有该包时，尝试从配置盘恢复持久化包体（仍走完整验签）
+            let n = crate::persist::pkg_load_named(name, unsafe { &mut *(&raw mut BUF) });
+            return n.unwrap_or(0);
+        }
+    };
     unsafe { let p = &raw mut BUF; w.read(ino, (*p).as_mut_ptr(), 65536) }
 }
 
 pub fn open_pkg(name: &[u8]) -> bool {
     unsafe { WI = 0; WMSGN = 0; MODE = 0; STEP = 0; LOC = 0; LSCROLL = 0; }
     let n = read_file(name);
+    unsafe {
+        PKGLEN = n;
+        let fl = name.len().min(64);
+        PKGFILE[..fl].copy_from_slice(&name[..fl]);
+        PKGFILEN = fl;
+    }
     let p = unsafe { let b = &*(&raw const BUF); parse(&b[..n]) };
     unsafe { PKG = p; }
     if p.err != ERR_OK {
@@ -571,11 +587,17 @@ pub fn poll() {
             let id = &p.id[..p.idn as usize];
             unregister(id);
             if eq(id, b"wfc.chat") { crate::chat::set_pkg(false); }
+            crate::persist::pkg_erase(id);
             crate::persist::save();
             WI = S_UNDONE;
         } else {
             if register(p) {
                 if eq(&p.id[..p.idn as usize], b"wfc.chat") { crate::chat::set_pkg(true); }
+                let fl = &PKGFILE[..PKGFILEN];
+                let pn = &p.name[..p.namen as usize];
+                let pid = &p.id[..p.idn as usize];
+                let body = &BUF[..PKGLEN];
+                crate::persist::pkg_save(pid, pn, fl, body);
                 crate::persist::save();
                 WI = S_DONE;
             } else { msg("已安装数量已达上限，无法登记"); WI = S_FAIL; }
@@ -598,7 +620,7 @@ pub fn click(mx: i32, my: i32, uw: i32, uh: i32) -> bool {
                 if hit(x+w-390,y+h-70,120,40) { WI=S_PERM; return true; }
                 if hit(x+48,y+132,w-96,92) { LOC=0; return true; }
                 if hit(x+48,y+244,w-96,92) { LOC=1; return true; }
-                if hit(x+w-250,y+h-70,150,42) { MODE = if find_reg(&(&*(&raw const PKG)).id[..(&*(&raw const PKG)).idn as usize]).is_some() {1} else {0}; STEP=0; TOTAL=(&*(&raw const PKG)).files.max(1) as usize; LASTT=ticks(); WI=S_PROG; return true; }
+                if hit(x+w-250,y+h-70,150,42) { MODE = if MODE == 2 { 2 } else if find_reg(&(&*(&raw const PKG)).id[..(&*(&raw const PKG)).idn as usize]).is_some() {1} else {0}; STEP=0; TOTAL=(&*(&raw const PKG)).files.max(1) as usize; LASTT=ticks(); WI=S_PROG; return true; }
                 return true;
             }
             S_PROG => { if hit(x+w-170,y+h-70,120,40) { WI=S_CANCEL; msg("已取消并回滚"); } return true; }

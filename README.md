@@ -145,6 +145,7 @@ banner=云端推送的一句话
 - 镜像签名与 UEFI 启动验签：`tools/sign_image_manifest.py` 用 owner 私钥签 `kernel.bin`+`ramdisk.wfs` 的 SHA-256/大小清单 `image.sig`；UEFI 引导器复用 `kernel/src/rsa.rs` 与同一 owner 公钥，在跳转内核前验签并比对哈希，拒绝时 `[uefi] boot refused` 并停住；通过则写 `BOOTINFO+48`，内核日志 `[boot] uefi_verified=1`。实测 owner 签名通过、内核/内存盘被改与 dev 密钥重签三组均被拒绝；UEFI 下还通过 ACPI 配置表补齐 RSDP（OVMF `tables=6`、含 MCFG）。**边界**：UEFI 引导器自身未签名、非 Secure Boot、无 TPM/回滚保护；BIOS 路径不验签（`[boot] uefi_verified=0`）。证据见 [docs/evidence-uefi-boot/README.md](docs/evidence-uefi-boot/README.md)。
 - 应用商店 2.0 目录：`store/catalog.txt` 三层——内置应用 9 个、已支持 WFA（文凡聊天）、国民级软件 5 个（微信/QQ/WPS/钉钉/抖音，均标注“官网获取（适配中）”与官方域名）；owner 签名后启动验签（`[catalog] builtin=9 wfa=1 official=5 owner_sig=1`），商店离线显示签名目录。官网安装包尚未适配运行，仅目录登记。证据见 [docs/evidence-store/README.md](docs/evidence-store/README.md)。
 - 商店 WFA 入口与登记持久化：商店“文凡聊天”可点击打开 WFA 安装/升级/修复/卸载向导，已安装时显示“已安装”；配置盘 v3 追加最多 5 条 WFA 安装登记，安装/卸载后自动保存，启动恢复并同步桌面图标。实测 `[cfg] v3 loaded ... wfa=1` 与卸载后 `[cfg] saved ... wfa=0`。证据见 [docs/evidence-store/README.md](docs/evidence-store/README.md) 末尾。
+- WFA 包体持久化与商店安装闭环：配置盘 LBA 16 起 5 个 64 KB 槽位保存已安装 WFA 原文（`WFPK0001` 头 + 长度/id/名称/原文件名/SHA-256）；安装/修复后逐扇区回读校验并写盘，卸载擦除头部；ramdisk 无包体时按原文件名从配置盘恢复并重新走 owner 验签。实测最终 ISO：空盘商店完整安装→`[pkg] saved slot=0 len=3248 verify=1`→重启 `[cfg] v3 loaded … wfa=1`、`[pkg] stored=1`、商店“已安装”→无包体测试 ISO 启动同盘 `[wfa] package restored from config disk`→“修复完成”→卸载 `[pkg] erased`、`wfa=0`。证据见 [docs/evidence-wfa-persist/README.md](docs/evidence-wfa-persist/README.md)。边界：包体为固定槽位非文件系统，无原子写/加密，只支持经向导安装的 WFA（当前仅文凡聊天），商店仍不下载包、官网软件仍未适配。
 
 ## 设置 › 可选功能
 
