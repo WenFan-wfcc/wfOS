@@ -1483,9 +1483,18 @@ fn kb_byte(sc: u8) {
             return;
         }
         match sc {
-            0x0E => crate::sh::back(),
-            0x1C => crate::sh::enter(),
-            0x39 => crate::sh::put(b' '),
+            0x0E => {
+                crate::sh::back();
+                unsafe { NEED = true };
+            }
+            0x1C => {
+                crate::sh::enter();
+                unsafe { NEED = true };
+            }
+            0x39 => {
+                crate::sh::put(b' ');
+                unsafe { NEED = true };
+            }
             0x1D | 0x2A | 0x36 | 0x38 | 0x3A => {}
             _ => {
                 let sh = SHIFT;
@@ -1493,6 +1502,7 @@ fn kb_byte(sc: u8) {
                 while i < KT.len() {
                     if KT[i].0 == sc {
                         crate::sh::put(if sh { KT[i].2 } else { KT[i].1 });
+                        unsafe { NEED = true };
                         return;
                     }
                     i += 1;
