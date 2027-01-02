@@ -48,9 +48,9 @@ static mut CHIME: Chime = Chime([0; CHIME_LEN]);
 #[repr(align(128))]
 struct RecBdl([u32; 4]);
 #[repr(align(4096))]
-struct RecBuf([u8; 4096]);
+struct RecBuf([u8; 131072]);
 static mut REC_BDL: RecBdl = RecBdl([0; 4]);
-static mut REC_BUF: RecBuf = RecBuf([0; 4096]);
+static mut REC_BUF: RecBuf = RecBuf([0; 131072]);
 static mut ADC_NID: u32 = 0;
 static mut PIN_IN_NID: u32 = 0;
 static mut BASE: u32 = 0;
@@ -282,7 +282,6 @@ unsafe fn record_selftest(base: u32) {
     let adc = ADC_NID;
     let pin = PIN_IN_NID;
     if adc == 0 || pin == 0 {
-        log("record skipped: no ADC/input pin in topology");
         return;
     }
     let sd_in = base + 0x80; // 输入流 0（ISS=4 时位于 0x80）
@@ -290,9 +289,18 @@ unsafe fn record_selftest(base: u32) {
     let bp = addr_of_mut!(REC_BDL) as *mut u32;
     write_volatile(bp.add(0), rb);
     write_volatile(bp.add(1), 0);
-    write_volatile(bp.add(2), 4096);
+    write_volatile(bp.add(2), 131072);
     write_volatile(bp.add(3), 0);
     // ADC 与输入 pin 上电 + 输入引脚使能 + ADC 选择流标签 2/通道 0 + 48k/16bit/stereo
+    let connlen = verb((adc << 20) | (0xF00 << 8) | 0x0E);
+    let conn0 = verb((adc << 20) | (0xF02 << 8) | 0);
+    let conn1 = verb((adc << 20) | (0xF02 << 8) | 1);
+    let pincap = verb((pin << 20) | (0xF00 << 8) | 0x0C);
+    let _ = verb((adc << 20) | (0x701 << 8) | 0);
+    loghex("adc connlen", connlen);
+    loghex("adc conn0", conn0);
+    loghex("adc conn1", conn1);
+    loghex("pin caps", pincap);
     set_codec_power(adc);
     set_codec_power(pin);
     let _ = verb((pin << 20) | (0x707 << 8) | 0x20);
@@ -302,27 +310,33 @@ unsafe fn record_selftest(base: u32) {
     delay_ms(2);
     w32(sd_in + SD_CTL, 0);
     delay_ms(2);
-    w32(sd_in + SD_CBL, 4096);
+    w32(sd_in + SD_CBL, 131072);
     w16(sd_in + SD_LVI, 0);
     w16(sd_in + SD_FORMAT, 0x0011);
     w32(sd_in + SD_BDLPL, addr_of!(REC_BDL) as u32);
     w32(sd_in + SD_BDLPU, 0);
     fence(Ordering::SeqCst);
     w32(sd_in + SD_CTL, (2 << 20) | 0x2);
-    delay_ms(220);
+    // 先启动输入采集，再播放输出提示音：使用 ALSA Loopback 时可将提示音回环进 ADC 得到非静音采样
+    start_chime();
+    delay_ms(80);
     let lpib = r32(sd_in + SD_LPIB);
     let ctl_now = r32(sd_in + SD_CTL);
     w32(sd_in + SD_CTL, 0);
-    let buf = &*(addr_of!(REC_BUF) as *const [u8; 4096]);
+    let buf = &*(addr_of!(REC_BUF) as *const [u8; 131072]);
     let mut nz = 0usize;
-    let mut sum = 0i64;
+    let mut peak = 0i32;
     let mut i = 0usize;
-    while i < 4096 {
-        if buf[i] != 0 {
-            nz += 1;
+    while i + 1 < 131072 {
+        let smp = i16::from_le_bytes([buf[i], buf[i + 1]]) as i32;
+        if smp != 0 {
+            nz += 2;
         }
-        sum += (buf[i] as i16) as i64;
-        i += 1;
+        let a = smp.abs();
+        if a > peak {
+            peak = a;
+        }
+        i += 2;
     }
     crate::console::puts("[hda] rec adc=");
     crate::put_num(adc as u64);
@@ -334,8 +348,9 @@ unsafe fn record_selftest(base: u32) {
     crate::put_hex(ctl_now as u64);
     crate::console::puts(" nonzero=");
     crate::put_num(nz as u64);
+    crate::console::puts(" peak=");
+    crate::put_num(peak as u64);
     crate::console::puts("\n");
-    let _ = sum;
 }
 
 #[no_mangle]
@@ -583,8 +598,12 @@ pub fn init() {
         READY = true;
         crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_HDA);
         log("chime started (48k/16/s2, tag=1)");
-        start_chime();
-        record_selftest(base);
+        if ADC_NID != 0 && PIN_IN_NID != 0 {
+            record_selftest(base);
+        } else {
+            log("record skipped: no ADC/input pin in topology");
+            start_chime();
+        }
     }
 }
 

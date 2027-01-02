@@ -1,0 +1,5 @@
+pcm.!default {
+    type asym
+    playback.pcm "plughw:Loopback,0,0"
+    capture.pcm "plughw:Loopback,1,0"
+}
