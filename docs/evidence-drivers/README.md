@@ -1,6 +1,6 @@
 # 内置驱动注册表与主人签名清单
 
-日期：2027-01-02。环境：QEMU 7.2.22 / SeaBIOS / TCG，`-m 512 -vga std`，2560×1600。最终 ISO sha256 `869503748f0d0ca894dec894d301b2624765038963dd5e1a8bf85f5dbdb21e74`（2,770,944 B）。
+日期：2027-01-02。环境：QEMU 7.2.22 / SeaBIOS / TCG，`-m 512 -vga std`，2560×1600。最终 ISO sha256 `32bf1fbadb517c3eaa64f1f4144fe79e1a1afeb1cf6e90df94ce8d0d9db75036`（2,777,088 B）。
 
 ## 做了什么
 
@@ -27,3 +27,11 @@
 - 只列出并签名当前真实内置的 5 项；USB HID/NVMe/HDA/WiFi/GPU 等仍为规划，未接入。
 - 清单签名覆盖的是“内置驱动列表”，不是每个驱动二进制；内核镜像/引导链本身尚未签名验签。
 - 未实现可选驱动商店/驱动包安装/回滚、吊销列表或多公钥槽位。
+
+## 追加：PCI 设备枚举与驱动匹配（2027-01-02 晚）
+
+- 新增 `kernel/src/pci.rs`：通过 0xCF8/0xCFC 枚举 PCI 配置空间（bus 0–15，支持 multifunction），记录 vendor/device/class/subclass，最多 32 个设备。
+- 静态匹配当前内置路径：Intel e1000（8086:100E/100F/10D3/15B8/15B7/15B9）→ e1000 网卡；RTL8139（10EC:8139）→ RTL8139 网卡；class 01/01 或 01/06 → ATA/AHCI 存储；class 03 → 帧缓冲显示；class 06 → PCI 总线；其余“无匹配”。
+- 启动串口新增 `[pci] devices=N`；设置 → 设备与驱动页底部显示 PCI 设备 vendor:device 与匹配结果（最多前 6 个）。
+- 实测（QEMU 加 `-netdev user,id=n0 -device e1000,netdev=n0`）：串口 `[pci] devices=6`；`drivers-pci.png` 显示 8086:1237 PCI 总线、8086:7000 PCI 总线、8086:7010 ATA/AHCI 存储、8086:7113 PCI 总线、1234:1111 帧缓冲显示、8086:100e e1000 网卡；日志 `serial-pci.log`。
+- 边界：这是设备枚举+静态匹配，不是完整驱动框架；无 ACPI 命名空间、资源仲裁（MMIO/IRQ/DMA）、IRP 式异步 I/O、PnP/电源管理、IOMMU 或用户态驱动宿主；未匹配设备只显示“无匹配”，不会自动加载驱动；NVMe/HDA/xHCI 等仍为规划。

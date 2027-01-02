@@ -2461,6 +2461,18 @@ fn dec_buf<'a>(v: usize, out: &'a mut [u8; 8]) -> &'a str {
     core::str::from_utf8(&out[..n]).unwrap_or("0")
 }
 
+fn hex_buf<'a>(v: u32, digits: usize, out: &'a mut [u8; 8]) -> &'a str {
+    let h = b"0123456789abcdef";
+    let n = digits.min(8);
+    let mut i = 0;
+    while i < n {
+        let sh = (n - 1 - i) * 4;
+        out[i] = h[((v >> sh) & 0xF) as usize];
+        i += 1;
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("?")
+}
+
 static mut DEVP: u8 = 2;
 static mut DEVE: [u8; 64] = [119, 101, 110, 122, 104, 97, 111, 64, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 static mut DEVL: usize = 19;
@@ -2798,6 +2810,37 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
                 g.text(cx + cw - 14 - tw, ry, tag, col);
                 g.hline(cx, ry + 20, cw, LINE);
                 ry += 28;
+            }
+            let py = ry + 12;
+            let nd = crate::pci::count();
+            g.text(cx + 14, py, "PCI 设备", ACC);
+            let mut nb = [0u8; 8];
+            let ns = dec_buf(nd, &mut nb);
+            let px = cx + 14 + g.text_width("PCI 设备 ");
+            g.text(px, py, ns, DIM);
+            g.text(px + g.text_width(ns), py, " 个（显示前 6 个）", DIM);
+            let mut pi = 0usize;
+            while pi < 6 && pi < nd {
+                let d = crate::pci::get(pi);
+                let yy = py + 22 + pi as i32 * 22;
+                if yy > y + h - 44 {
+                    break;
+                }
+                let mut b1 = [0u8; 8];
+                let mut b2 = [0u8; 8];
+                let vs = hex_buf(d.vendor as u32, 4, &mut b1);
+                let ds = hex_buf(d.device as u32, 4, &mut b2);
+                let x0 = cx + 14;
+                g.text(x0, yy, vs, DIM);
+                let x1 = x0 + g.text_width(vs);
+                g.text(x1, yy, ":", DIM);
+                let x2 = x1 + 8;
+                g.text(x2, yy, ds, FG);
+                g.text(cx + 150, yy, crate::pci::driver_name(d), FG);
+                pi += 1;
+            }
+            if nd == 0 {
+                g.text(cx + 14, py + 22, "未发现 PCI 设备", DIM);
             }
             g.text(cx + 14, y + h - 34, "内置=随镜像编译；规划=尚未接入，不算已完成", DIM);
         }

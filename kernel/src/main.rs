@@ -6,6 +6,7 @@ mod console;
 mod bsod;
 mod drivers;
 mod catalog;
+mod pci;
 mod desktop;
 mod font;
 mod inflate;
@@ -328,6 +329,12 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slogu(o as u64);
         desktop::slog(" owner_sig=");
         desktop::slogu(ok as u64);
+        desktop::slog("\n");
+    }
+    {
+        let n = pci::scan();
+        desktop::slog("[pci] devices=");
+        desktop::slogu(n as u64);
         desktop::slog("\n");
     }
     {
