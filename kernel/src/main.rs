@@ -292,6 +292,7 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         put_num(f as u64);
         console::puts(" FAIL\n");
     }
+    persist::uf_init();
     inst::boot_hook();
     w.list(|ino, nm| {
         console::puts("  file ");

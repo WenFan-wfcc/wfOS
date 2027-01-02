@@ -1994,19 +1994,37 @@ static mut NOTE_ERR: bool = false;
 
 fn note_init() {
     unsafe {
-        let mut tmp = [0u8; 480];
-        if let Some((n, copy)) = crate::persist::note_read(&mut tmp) {
-            let n = n.min(NOTE.len());
+        let mut loaded = false;
+        let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+        if let Some(ino) = w.find("note.txt") {
+            let mut tmp = [0u8; 480];
+            let n = w.read(ino, tmp.as_mut_ptr(), NOTE.len()).min(NOTE.len());
             NOTE[..n].copy_from_slice(&tmp[..n]);
             NOTE_LEN = n;
             NOTE_SAVED = true;
             NOTE_ERR = false;
-            slog("[note] loaded len=");
+            loaded = true;
+            slog("[note] loaded from wfs note.txt len=");
             slogu(n as u64);
-            slog(" copy=");
-            slogu(copy as u64);
             slog("\n");
-        } else {
+        }
+        if !loaded {
+            let mut tmp = [0u8; 480];
+            if let Some((n, copy)) = crate::persist::note_read(&mut tmp) {
+                let n = n.min(NOTE.len());
+                NOTE[..n].copy_from_slice(&tmp[..n]);
+                NOTE_LEN = n;
+                NOTE_SAVED = true;
+                NOTE_ERR = false;
+                loaded = true;
+                slog("[note] loaded len=");
+                slogu(n as u64);
+                slog(" copy=");
+                slogu(copy as u64);
+                slog("\n");
+            }
+        }
+        if !loaded {
             NOTE_LEN = 0;
             NOTE_SAVED = true;
             NOTE_ERR = false;
@@ -2031,9 +2049,15 @@ fn note_push(c: u8) {
 
 fn note_save() {
     unsafe {
-        let ok = crate::persist::note_write(&NOTE[..NOTE_LEN]);
+        let data = &NOTE[..NOTE_LEN];
+        let legacy = crate::persist::note_write(data);
+        let user = crate::persist::uf_save("note.txt", data);
+        let ok = legacy || user;
         NOTE_SAVED = ok;
         NOTE_ERR = !ok;
+        slog("[note] wfs_user=");
+        slogu(user as u64);
+        slog("\n");
         slog(if ok { "[note] save ok\n" } else { "[note] save failed\n" });
     }
 }
@@ -2119,7 +2143,7 @@ fn note_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     g.text(x + 16, y + h - 40, "字数", DIM);
     num(g, x + 16 + g.text_width("字数 ") + 2, y + h - 40, unsafe { NOTE_LEN as u64 }, DIM);
     g.text(x + 96, y + h - 40, st, col);
-    g.text(x + 176, y + h - 40, "Ctrl+S 保存 · Enter 换行 · 退格 · 配置盘双副本", DIM);
+    g.text(x + 176, y + h - 40, "Ctrl+S 保存 · Enter 换行 · 退格 · WFS+配置盘持久化", DIM);
 }
 
 fn winsize(k: usize) -> (i32, i32) {

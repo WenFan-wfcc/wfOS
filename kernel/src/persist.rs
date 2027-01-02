@@ -663,3 +663,492 @@ pub fn save() {
         }
     }
 }
+
+// 持久用户文件区（配置盘 LBA 656 起，避开 LBA 0/3 配置、LBA 1/2 记事本、LBA 16..655 WFA 槽）
+// 8 个 32KB 数据槽 + 双副本元数据（LBA 1168 主 / 1169 备）；数据先写并回读校验，再切换双副本元数据。
+// 仅用于 ASCII 用户文本文件（.txt/.md/.log 等），不覆盖系统文件，不持久化可执行文件。
+const UF_MAGIC: &[u8; 8] = b"WFUF0001";
+const UF_DATA_LBA: u64 = 656;
+const UF_SLOT_SECS: u64 = 64;
+pub const UF_SLOTS: usize = 8;
+const UF_MAX: usize = 32 * 1024;
+const UF_META_LBA: u64 = UF_DATA_LBA + UF_SLOTS as u64 * UF_SLOT_SECS;
+const UF_META_BAK: u64 = UF_META_LBA + 1;
+const UF_END: u64 = UF_META_BAK + 1;
+const UF_ENTS_OFF: usize = 24;
+const UF_ENT_SZ: usize = 48;
+const UF_NAME_MAX: usize = 24;
+
+#[derive(Clone, Copy)]
+struct UfEnt {
+    used: bool,
+    slot: u8,
+    len: u32,
+    sum: u32,
+    name: [u8; UF_NAME_MAX],
+    nlen: u8,
+}
+
+const UF0: UfEnt = UfEnt { used: false, slot: 0, len: 0, sum: 0, name: [0; UF_NAME_MAX], nlen: 0 };
+static mut UF: [UfEnt; UF_SLOTS] = [UF0; UF_SLOTS];
+static mut UF_GEN: u32 = 0;
+static mut UF_READY: bool = false;
+
+fn uf_sum(bytes: &[u8]) -> u32 {
+    let mut s = 0x811c_9dc5u32;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        s ^= bytes[i] as u32;
+        s = s.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    s
+}
+
+fn uf_meta_sum(b: &[u8; 512]) -> u32 {
+    let mut s = 0x811c_9dc5u32;
+    let mut i = 0usize;
+    while i < 512 {
+        let v = if i >= 16 && i < 20 { 0 } else { b[i] as u32 };
+        s ^= v;
+        s = s.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    s
+}
+
+fn uf_name_ok(nm: &str) -> bool {
+    let b = nm.as_bytes();
+    if b.is_empty() || b.len() > UF_NAME_MAX || b[0] == b'.' || b[b.len() - 1] == b'.' {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        if !(c.is_ascii_alphanumeric() || c == b'.' || c == b'_' || c == b'-') {
+            return false;
+        }
+        i += 1;
+    }
+    let n = b.len();
+    if n >= 4 {
+        let s = &b[n - 4..n];
+        if s.eq_ignore_ascii_case(b".wfx") || s.eq_ignore_ascii_case(b".exe") || s.eq_ignore_ascii_case(b".wfa") {
+            return false;
+        }
+    }
+    true
+}
+
+fn uf_ent_name<'a>(e: &'a UfEnt) -> Option<&'a str> {
+    if !e.used || e.nlen as usize > UF_NAME_MAX || e.nlen == 0 {
+        return None;
+    }
+    core::str::from_utf8(&e.name[..e.nlen as usize]).ok()
+}
+
+fn uf_read_meta_lba(d: &Disk, lba: u64) -> Option<(u32, [UfEnt; UF_SLOTS])> {
+    let mut buf = [0u8; 512];
+    if !ata::read(d, lba, &mut buf) || &buf[0..8] != UF_MAGIC {
+        return None;
+    }
+    if rd32(&buf, 16) != uf_meta_sum(&buf) {
+        return None;
+    }
+    let gen = rd32(&buf, 8);
+    let cnt = rd32(&buf, 12) as usize;
+    if cnt > UF_SLOTS {
+        return None;
+    }
+    let mut out = [UF0; UF_SLOTS];
+    let mut i = 0usize;
+    while i < cnt {
+        let o = UF_ENTS_OFF + i * UF_ENT_SZ;
+        let used = rd32(&buf, o) != 0;
+        let slot = rd32(&buf, o + 4);
+        let len = rd32(&buf, o + 8);
+        let sum = rd32(&buf, o + 12);
+        let nlen = buf[o + 40] as usize;
+        if !used || slot >= UF_SLOTS as u32 || len > UF_MAX as u32 || nlen == 0 || nlen > UF_NAME_MAX {
+            return None;
+        }
+        let mut name = [0u8; UF_NAME_MAX];
+        name[..nlen].copy_from_slice(&buf[o + 16..o + 16 + nlen]);
+        let nm = core::str::from_utf8(&name[..nlen]).ok()?;
+        if !uf_name_ok(nm) {
+            return None;
+        }
+        out[i] = UfEnt { used: true, slot: slot as u8, len, sum, name, nlen: nlen as u8 };
+        i += 1;
+    }
+    Some((gen, out))
+}
+
+fn uf_meta_best(d: &Disk) -> (u32, [UfEnt; UF_SLOTS], bool) {
+    let p = uf_read_meta_lba(d, UF_META_LBA);
+    let b = uf_read_meta_lba(d, UF_META_BAK);
+    match (p, b) {
+        (Some(a), Some(bb)) => {
+            if a.0 >= bb.0 {
+                (a.0, a.1, false)
+            } else {
+                (bb.0, bb.1, true)
+            }
+        }
+        (Some(a), None) => (a.0, a.1, false),
+        (None, Some(bb)) => (bb.0, bb.1, true),
+        (None, None) => (0, [UF0; UF_SLOTS], false),
+    }
+}
+
+fn uf_write_meta(d: &Disk, gen: u32, ents: &[UfEnt; UF_SLOTS]) -> bool {
+    let mut buf = [0u8; 512];
+    buf[0..8].copy_from_slice(UF_MAGIC);
+    wr32(&mut buf, 8, gen);
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < UF_SLOTS {
+        if ents[i].used {
+            let o = UF_ENTS_OFF + n * UF_ENT_SZ;
+            wr32(&mut buf, o, 1);
+            wr32(&mut buf, o + 4, ents[i].slot as u32);
+            wr32(&mut buf, o + 8, ents[i].len);
+            wr32(&mut buf, o + 12, ents[i].sum);
+            let nl = ents[i].nlen as usize;
+            buf[o + 16..o + 16 + nl].copy_from_slice(&ents[i].name[..nl]);
+            buf[o + 40] = nl as u8;
+            n += 1;
+        }
+        i += 1;
+    }
+    wr32(&mut buf, 12, n as u32);
+    wr32(&mut buf, 16, 0);
+    let s = uf_meta_sum(&buf);
+    wr32(&mut buf, 16, s);
+    let mut bak_ok = false;
+    if ata::write(d, UF_META_BAK, &buf) {
+        let mut rb = [0u8; 512];
+        bak_ok = ata::read(d, UF_META_BAK, &mut rb) && rb == buf;
+    }
+    let mut pri_ok = false;
+    if ata::write(d, UF_META_LBA, &buf) {
+        let mut rb = [0u8; 512];
+        pri_ok = ata::read(d, UF_META_LBA, &mut rb) && rb == buf;
+    }
+    crate::desktop::slog("[uf] meta gen=");
+    crate::desktop::slogu(gen as u64);
+    crate::desktop::slog(" primary=");
+    crate::desktop::slogu(pri_ok as u64);
+    crate::desktop::slog(" backup=");
+    crate::desktop::slogu(bak_ok as u64);
+    crate::desktop::slog("\n");
+    bak_ok
+}
+
+fn uf_slot_lba(slot: usize) -> u64 {
+    UF_DATA_LBA + slot as u64 * UF_SLOT_SECS
+}
+
+fn uf_write_data(d: &Disk, slot: usize, data: &[u8]) -> bool {
+    let mut off = 0usize;
+    let mut sb = 0usize;
+    while off < data.len() {
+        let mut buf = [0u8; 512];
+        let n = (data.len() - off).min(512);
+        buf[..n].copy_from_slice(&data[off..off + n]);
+        let lba = uf_slot_lba(slot) + sb as u64;
+        if !ata::write(d, lba, &buf) {
+            return false;
+        }
+        let mut rb = [0u8; 512];
+        if !ata::read(d, lba, &mut rb) || rb != buf {
+            return false;
+        }
+        off += n;
+        sb += 1;
+    }
+    true
+}
+
+fn uf_verify_data(d: &Disk, slot: usize, len: usize, sum: u32) -> bool {
+    if len > UF_MAX {
+        return false;
+    }
+    let mut h = 0x811c_9dc5u32;
+    let mut off = 0usize;
+    let mut sb = 0usize;
+    while off < len {
+        let mut buf = [0u8; 512];
+        if !ata::read(d, uf_slot_lba(slot) + sb as u64, &mut buf) {
+            return false;
+        }
+        let n = (len - off).min(512);
+        let mut k = 0usize;
+        while k < n {
+            h ^= buf[k] as u32;
+            h = h.wrapping_mul(0x0100_0193);
+            k += 1;
+        }
+        off += n;
+        sb += 1;
+    }
+    h == sum
+}
+
+/// 启动时把配置盘上的持久用户文件恢复到内存 WFS 并登记到静态目录；返回成功加载数量。
+pub fn uf_init() -> usize {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => return 0,
+        };
+        if d.sectors < UF_END {
+            crate::desktop::slog("[uf] disabled: config disk too small\n");
+            return 0;
+        }
+        let (gen, ents, from_bak) = uf_meta_best(d);
+        if from_bak {
+            crate::desktop::slog("[uf] primary metadata bad, using backup\n");
+        }
+        let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+        let mut good = [UF0; UF_SLOTS];
+        let mut n = 0usize;
+        let mut loaded = 0usize;
+        let mut i = 0usize;
+        while i < UF_SLOTS {
+            if ents[i].used {
+                let nm = match uf_ent_name(&ents[i]) {
+                    Some(v) => v,
+                    None => { i += 1; continue; }
+                };
+                if !uf_verify_data(d, ents[i].slot as usize, ents[i].len as usize, ents[i].sum) {
+                    crate::desktop::slog("[uf] bad data skipped: ");
+                    crate::desktop::slog(nm);
+                    crate::desktop::slog("\n");
+                    i += 1;
+                    continue;
+                }
+                if w.find(nm).is_some() {
+                    crate::desktop::slog("[uf] skip existing name: ");
+                    crate::desktop::slog(nm);
+                    crate::desktop::slog("\n");
+                    i += 1;
+                    continue;
+                }
+                let mut data = [0u8; UF_MAX];
+                let mut off = 0usize;
+                let mut sb = 0usize;
+                let mut okd = true;
+                while off < ents[i].len as usize {
+                    let mut buf = [0u8; 512];
+                    if !ata::read(d, uf_slot_lba(ents[i].slot as usize) + sb as u64, &mut buf) {
+                        okd = false;
+                        break;
+                    }
+                    let m = (ents[i].len as usize - off).min(512);
+                    data[off..off + m].copy_from_slice(&buf[..m]);
+                    off += m;
+                    sb += 1;
+                }
+                if okd && w.create(nm, &data[..ents[i].len as usize]) {
+                    good[n] = ents[i];
+                    n += 1;
+                    loaded += 1;
+                    crate::desktop::slog("[uf] loaded ");
+                    crate::desktop::slog(nm);
+                    crate::desktop::slog(" len=");
+                    crate::desktop::slogu(ents[i].len as u64);
+                    crate::desktop::slog("\n");
+                } else {
+                    crate::desktop::slog("[uf] restore failed: ");
+                    crate::desktop::slog(nm);
+                    crate::desktop::slog("\n");
+                }
+            }
+            i += 1;
+        }
+        UF = good;
+        UF_GEN = gen;
+        UF_READY = true;
+        crate::desktop::slog("[uf] loaded files=");
+        crate::desktop::slogu(loaded as u64);
+        crate::desktop::slog(" gen=");
+        crate::desktop::slogu(gen as u64);
+        crate::desktop::slog("\n");
+        loaded
+    }
+}
+
+pub fn uf_count() -> usize {
+    unsafe {
+        let mut n = 0usize;
+        let mut i = 0usize;
+        while i < UF_SLOTS {
+            if UF[i].used { n += 1; }
+            i += 1;
+        }
+        n
+    }
+}
+
+pub fn uf_name(i: usize) -> &'static str {
+    unsafe {
+        if i >= UF_SLOTS || !UF[i].used {
+            return "";
+        }
+        uf_ent_name(&UF[i]).unwrap_or("")
+    }
+}
+
+pub fn uf_len(i: usize) -> usize {
+    unsafe {
+        if i >= UF_SLOTS || !UF[i].used {
+            return 0;
+        }
+        UF[i].len as usize
+    }
+}
+
+/// 新建持久用户文本文件（不覆盖已有文件/系统文件）；先写数据槽并回读校验，再提交双副本元数据。
+pub fn uf_save(name: &str, data: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => {
+                crate::desktop::slog("[uf] save failed: no config disk\n");
+                return false;
+            }
+        };
+        if d.sectors < UF_END {
+            crate::desktop::slog("[uf] save failed: config disk too small\n");
+            return false;
+        }
+        if !uf_name_ok(name) || data.len() > UF_MAX {
+            crate::desktop::slog("[uf] save failed: bad name or too large\n");
+            return false;
+        }
+        let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+        let mut existing = usize::MAX;
+        let mut free_ent = usize::MAX;
+        let mut used_slots = 0u32;
+        let mut i = 0usize;
+        while i < UF_SLOTS {
+            if UF[i].used {
+                used_slots |= 1 << UF[i].slot;
+                if let Some(nm) = uf_ent_name(&UF[i]) {
+                    if nm == name {
+                        existing = i;
+                    }
+                }
+            } else if free_ent == usize::MAX {
+                free_ent = i;
+            }
+            i += 1;
+        }
+        if existing == usize::MAX && w.find(name).is_some() {
+            crate::desktop::slog("[uf] save failed: system file name\n");
+            return false;
+        }
+        if existing == usize::MAX && free_ent == usize::MAX {
+            crate::desktop::slog("[uf] save failed: directory full\n");
+            return false;
+        }
+        let mut slot = usize::MAX;
+        let mut s = 0usize;
+        while s < UF_SLOTS {
+            if used_slots & (1 << s) == 0 {
+                slot = s;
+                break;
+            }
+            s += 1;
+        }
+        if slot == usize::MAX {
+            crate::desktop::slog("[uf] save failed: no free slot\n");
+            return false;
+        }
+        if !uf_write_data(d, slot, data) {
+            crate::desktop::slog("[uf] save failed: data write/verify\n");
+            return false;
+        }
+        if !w.create(name, data) {
+            crate::desktop::slog("[uf] save failed: wfs create\n");
+            return false;
+        }
+        let mut next = UF;
+        let target = if existing != usize::MAX { existing } else { free_ent };
+        let mut nm = [0u8; UF_NAME_MAX];
+        let nl = name.as_bytes().len();
+        nm[..nl].copy_from_slice(name.as_bytes());
+        next[target] = UfEnt {
+            used: true,
+            slot: slot as u8,
+            len: data.len() as u32,
+            sum: uf_sum(data),
+            name: nm,
+            nlen: nl as u8,
+        };
+        let ng = UF_GEN.wrapping_add(1).max(1);
+        if !uf_write_meta(d, ng, &next) {
+            if existing == usize::MAX {
+                w.remove(name);
+            }
+            crate::desktop::slog("[uf] save failed: metadata commit\n");
+            return false;
+        }
+        UF = next;
+        UF_GEN = ng;
+        UF_READY = true;
+        crate::desktop::slog(if existing == usize::MAX { "[uf] saved " } else { "[uf] updated " });
+        crate::desktop::slog(name);
+        crate::desktop::slog(" len=");
+        crate::desktop::slogu(data.len() as u64);
+        crate::desktop::slog(" slot=");
+        crate::desktop::slogu(slot as u64);
+        crate::desktop::slog("\n");
+        true
+    }
+}
+
+/// 删除持久用户文件（只允许删除用户目录中的文件，不能删系统文件）。
+pub fn uf_delete(name: &str) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => return false,
+        };
+        if d.sectors < UF_END {
+            return false;
+        }
+        let mut idx = usize::MAX;
+        let mut i = 0usize;
+        while i < UF_SLOTS {
+            if UF[i].used {
+                if let Some(nm) = uf_ent_name(&UF[i]) {
+                    if nm == name {
+                        idx = i;
+                        break;
+                    }
+                }
+            }
+            i += 1;
+        }
+        if idx == usize::MAX {
+            crate::desktop::slog("[uf] delete failed: not a user file\n");
+            return false;
+        }
+        let mut next = UF;
+        next[idx] = UF0;
+        let ng = UF_GEN.wrapping_add(1).max(1);
+        if !uf_write_meta(d, ng, &next) {
+            return false;
+        }
+        UF = next;
+        UF_GEN = ng;
+        let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+        w.remove(name);
+        crate::desktop::slog("[uf] deleted ");
+        crate::desktop::slog(name);
+        crate::desktop::slog("\n");
+        true
+    }
+}
