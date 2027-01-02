@@ -9,13 +9,20 @@ const LINK: u32 = 0x001A_6FE0;
 const CARD: u32 = 0x00F7_FAFD;
 const BAR: u32 = 0x001A_6FE0;
 
-const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a><a href=\"status\">→ wfOS 2.2 现状与支持</a>";
+const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a><a href=\"status\">→ wfOS 2.2 现状与支持</a><a href=\"live\">→ wfo://live 在线拉取</a>";
 const P1: &str = "<h1>引擎理念</h1><p>WFO 的代码全部自研，排版模型参考了主流引擎公开的设计思路。</p><row a=\"文档流\" b=\"参考 Blink：块级与行内两类盒\"/><row a=\"样式继承\" b=\"参考 Gecko：父样式向下继承\"/><row a=\"增量重排\" b=\"参考 WebKit：脏区域优先重排\"/><row a=\"分段布局\" b=\"参考 Servo：布局可分段并行\"/><row a=\"自有实现\" b=\"解析器与绘制器为自写代码\"/><row a=\"属性化标签\" b=\"row 卡片由属性生成\"/><h2>边界</h2><p>当前支持标题、段落、卡片、链接、分隔线与滚动，脚本与外部样式表尚未接入。</p><a href=\"start\">→ 返回首页</a>";
-const P3: &str = "<h1>wfOS 2.2 现状与支持</h1><p>以下只列实际已验证能力与边界，未完成项不写成已支持。</p><row a=\"已完成\" b=\"配置盘 v3/WFA、NVMe、UHCI Hub、HDA 提示音、签名与 UEFI 验签\"/><row a=\"第一方应用\" b=\"计算器、记事本（配置盘 LBA1/2 双副本持久化）\"/><row a=\"未完成\" b=\"微信/QQ/WPS/钉钉/抖音未适配、WFS 只读、xHCI/EHCI、BIOS 验签\"/><h2>支持</h2><p>爱发电 wfccpan：ifdian.net/a/wfccpan · B 站：space.bilibili.com/3546867283528001</p><row a=\"下载/源码\" b=\"64.176.222.138 · github.com/WenFan-wfcc/wfOS\"/><a href=\"start\">→ 返回首页</a>";
+const P3: &str = "<h1>wfOS 2.2 现状与支持</h1><p>以下只列实际已验证能力与边界，未完成项不写成已支持。</p><row a=\"已完成\" b=\"配置盘 v3/WFA、NVMe、UHCI Hub、HDA 提示音、UEFI 验签、xHCI 键鼠、WFS 内存盘可写\"/><row a=\"第一方应用\" b=\"计算器、记事本（配置盘 LBA1/2 双副本持久化）\"/><row a=\"未完成\" b=\"微信/QQ/WPS/钉钉/抖音未适配、WFS 用户文件持久化、EHCI、BIOS 验签\"/><h2>支持</h2><p>爱发电 wfccpan：ifdian.net/a/wfccpan · B 站：space.bilibili.com/3546867283528001</p><row a=\"下载/源码\" b=\"64.176.222.138 · github.com/WenFan-wfcc/wfOS\"/><a href=\"start\">→ 返回首页</a>";
 const P2: &str = "<h1>Windows 软件兼容层</h1><p>系统内置 PE 加载器，可直接运行真实的 Win32 / Win64 程序。</p><row a=\"PE32 / PE64\" b=\"已支持，含重定位与导入表\"/><row a=\"系统库桩\" b=\"143 项，覆盖 kernel32 等\"/><row a=\"注册表\" b=\"26 条 Win10 同代键值\"/><row a=\"浏览器方案\" b=\"兼容层直跑 Windows 版\"/><h2>当前卷内的 PE 程序</h2><exe/><a href=\"run\">→ 通过兼容层启动</a><a href=\"start\">→ 返回首页</a>";
 
-const PAGES: [&str; 4] = [P0, P1, P2, P3];
-const ADDRS: [&str; 4] = ["wfo://start", "wfo://engines", "wfo://compat", "wfo://status"];
+const P4: &str = "<h1>在线拉取</h1><p>尚未拉取远端内容。按 Enter 或点击下面链接通过 HTTPS 获取文本。</p><a href=\"live\">→ 立即拉取</a><a href=\"start\">→ 返回首页</a>";
+const PAGES: [&str; 5] = [P0, P1, P2, P3, P4];
+const ADDRS: [&str; 5] = ["wfo://start", "wfo://engines", "wfo://compat", "wfo://status", "wfo://live"];
+
+static mut LIVE_BUF: [u8; 1024] = [0; 1024];
+static mut LIVE_PAGE: [u8; 3072] = [0; 3072];
+static mut LIVE_PLEN: usize = 0;
+static mut LIVE_STATE: u8 = 0;
+static mut LIVE_N: usize = 0;
 
 const LK0: Lk = Lk { id: 0, x: 0, y: 0, w: 0, h: 0 };
 
@@ -82,8 +89,9 @@ fn link_id(h: &str) -> u8 {
         "engines" => 1,
         "compat" => 2,
         "status" => 3,
-        "run" => 4,
-        _ => 5,
+        "live" => 4,
+        "run" => 5,
+        _ => 6,
     }
 }
 
@@ -110,6 +118,70 @@ fn nav_to(id: usize) {
         CUR = id;
         SCROLL = 0;
         FOC = 0;
+        if id == 4 {
+            fetch_live();
+        }
+    }
+}
+
+fn put_str(dst: &mut [u8; 3072], pos: &mut usize, s: &str) {
+    let b = s.as_bytes();
+    let n = b.len().min(dst.len().saturating_sub(*pos));
+    dst[*pos..*pos + n].copy_from_slice(&b[..n]);
+    *pos += n;
+}
+
+fn put_escaped(dst: &mut [u8; 3072], pos: &mut usize, b: &[u8]) {
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        let add: &[u8] = match c {
+            b'<' => b"[",
+            b'>' => b"]",
+            b'&' => b"+",
+            _ => &b[i..i + 1],
+        };
+        let n = add.len().min(dst.len().saturating_sub(*pos));
+        dst[*pos..*pos + n].copy_from_slice(&add[..n]);
+        *pos += n;
+        i += 1;
+    }
+}
+
+fn fetch_live() {
+    let mut raw = [0u8; 1024];
+    let n = crate::cloud::fetch_at("pay.mcwfcc.win", 443, "/wfos/live.txt", &mut raw);
+    crate::desktop::slog("[wfo] live fetch=");
+    crate::desktop::slogu(n as u64);
+    crate::desktop::slog("\n");
+    unsafe {
+        LIVE_N = n;
+        LIVE_PLEN = 0;
+        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<h1>在线拉取 · wfo://live</h1>");
+        if n == 0 {
+            LIVE_STATE = 2;
+            put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<row a=\"状态\" b=\"拉取失败：无法连接远端或网络未就绪\"/><p>来源：pay.mcwfcc.win/wfos/live.txt（HTTPS 443）。请确认联网后重试。</p>");
+        } else {
+            LIVE_STATE = 1;
+            put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<row a=\"来源\" b=\"pay.mcwfcc.win/wfos/live.txt\"/><row a=\"传输\" b=\"HTTPS + 内置 TLS 客户端\"/><row a=\"长度\" b=\"已接收文本\"/>");
+            let mut start = 0usize;
+            let mut i = 0usize;
+            while i <= n {
+                if i == n || raw[i] == b'\n' {
+                    if i > start {
+                        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<p>");
+                        let mut j = start;
+                        while j < i && raw[j] == b'\r' { j += 1; }
+                        put_escaped(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), &raw[j..i]);
+                        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "</p>");
+                    }
+                    start = i + 1;
+                }
+                i += 1;
+            }
+        }
+        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<a href=\"live\">→ 重新拉取</a><a href=\"start\">→ 返回首页</a>");
+        LIVE_STATE |= 0x80;
     }
 }
 
@@ -270,7 +342,7 @@ impl<'a> Ctx<'a> {
     }
 }
 
-fn render(g: &Screen, page: &'static str, x: i32, y: i32, w: i32, ymax: i32) {
+fn render(g: &Screen, page: &str, x: i32, y: i32, w: i32, ymax: i32) {
     unsafe {
         LN = 0;
     }
@@ -380,7 +452,18 @@ fn render(g: &Screen, page: &'static str, x: i32, y: i32, w: i32, ymax: i32) {
 pub fn page(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     g.rect(x, y, w, h, 0x00FF_FFFF);
     let ymax = y + h;
-    let pg = unsafe { PAGES[CUR] };
+    let cur = unsafe { CUR };
+    let pg = if cur == 4 {
+        unsafe {
+            if LIVE_STATE & 0x80 != 0 {
+                core::str::from_utf8(&LIVE_PAGE[..LIVE_PLEN]).unwrap_or(P4)
+            } else {
+                P4
+            }
+        }
+    } else {
+        unsafe { PAGES[cur] }
+    };
     render(g, pg, x + 16, y + 10, w - 36, ymax - 6);
     unsafe {
         let maxs = (BOTTOM - ymax + 12).max(0);
@@ -427,7 +510,12 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
             return true;
         }
         if mx >= x + 78 && mx < x + 102 {
-            unsafe { SCROLL = 0 };
+            unsafe {
+                SCROLL = 0;
+                if CUR == 4 {
+                    fetch_live();
+                }
+            }
             return true;
         }
         return false;
@@ -444,11 +532,11 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
         }
     }
     if hit_id != 255 {
-        if hit_id == 4 {
+        if hit_id == 5 {
             launch();
             return true;
         }
-        if hit_id == 5 {
+        if hit_id == 6 {
             return true;
         }
         nav_to(hit_id as usize);
@@ -469,11 +557,11 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
 }
 
 fn activate(id: u8) -> bool {
-    if id == 4 {
+    if id == 5 {
         launch();
         return true;
     }
-    if id > 3 {
+    if id > 4 {
         return true;
     }
     nav_to(id as usize);
@@ -517,6 +605,15 @@ pub fn key(k: u8) -> bool {
             unsafe { SCROLL += 168 };
             true
         }
+        7 => {
+            unsafe {
+                SCROLL = 0;
+                if CUR == 4 {
+                    fetch_live();
+                }
+            }
+            true
+        }
         _ => false,
     }
 }
@@ -551,7 +648,7 @@ pub fn selftest() -> (usize, usize) {
     } else {
         bad += 1;
     }
-    if link_id("engines") == 1 && link_id("status") == 3 && link_id("run") == 4 && link_id("../etc/passwd") == 5 && link_id("") == 5 {
+    if link_id("engines") == 1 && link_id("status") == 3 && link_id("live") == 4 && link_id("run") == 5 && link_id("../etc/passwd") == 6 && link_id("") == 6 {
         pass += 1;
     } else {
         bad += 1;
@@ -597,6 +694,11 @@ pub fn selftest() -> (usize, usize) {
         bad += 1;
     }
     if unsafe { ADDRS[CUR] }.starts_with("wfo://") {
+        pass += 1;
+    } else {
+        bad += 1;
+    }
+    if link_id("live") == 4 && ADDRS.len() == 5 && ADDRS[4] == "wfo://live" && P4.contains("live") {
         pass += 1;
     } else {
         bad += 1;

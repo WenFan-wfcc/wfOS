@@ -241,8 +241,11 @@ pub fn fetch_at(h: &str, port0: u16, p: &str, out: &mut [u8]) -> usize {
     let mut n = 0usize;
     if port0 == 443 || port0 == 8443 {
         n = crate::tlsclient::get(h, ip, port0, p, raw);
-    }
-    if n < 12 {
+        if n < 12 {
+            crate::console::puts("[fetch_at] tls fail\n");
+            return 0;
+        }
+    } else if n < 12 {
         n = net::http_get(h, ip, port0, p, raw);
     }
     if n < 12 {

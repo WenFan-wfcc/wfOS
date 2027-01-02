@@ -146,6 +146,23 @@ fn parse_cert(der: &[u8]) -> Option<Cert<'_>> {
     Some(Cert { der, tbs, sig, n: nmod, e, ec: None, spki: spkif })
 }
 
+pub fn host_match(name: &[u8], host: &str) -> bool {
+    let hb = host.as_bytes();
+    if name.eq_ignore_ascii_case(hb) {
+        return true;
+    }
+    if name.len() > 2 && name[0] == b'*' && name[1] == b'.' {
+        let suf = &name[2..];
+        if hb.len() > suf.len() + 1 && hb[hb.len() - suf.len()..].eq_ignore_ascii_case(suf) && hb[hb.len() - suf.len() - 1] == b'.' {
+            let first = &hb[..hb.len() - suf.len() - 1];
+            if !first.is_empty() && !first.contains(&b'.') {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub fn san_has(der: &[u8], host: &str) -> bool {
     let c = match parse_cert(der) {
         Some(v) => v,
@@ -203,7 +220,7 @@ pub fn san_has(der: &[u8], host: &str) -> bool {
                         while i4 < n4 {
                             if k4[i4].0 == 0x82 {
                                 let name = &names2[k4[i4].2..k4[i4].2 + k4[i4].3];
-                                if name.eq_ignore_ascii_case(host.as_bytes()) {
+                                if host_match(name, host) {
                                     return true;
                                 }
                             }
@@ -413,7 +430,10 @@ pub fn selftest() {
     slog(if c.is_some() { "PASS\n" } else { "FAIL\n" });
     pass &= c.is_some();
 
-    let san = san_has(crate::tlsec::LEAF_DER, "test.wfos.local");
+    let san = san_has(crate::tlsec::LEAF_DER, "test.wfos.local")
+        && host_match(b"*.mcwfcc.win", "pay.mcwfcc.win")
+        && !host_match(b"*.mcwfcc.win", "mcwfcc.win")
+        && !host_match(b"*.mcwfcc.win", "a.b.mcwfcc.win");
     let san_neg = san_has(crate::tlsec::LEAF_DER, "evil.example");
     slog("[tls] san    ");
     slog(if san && !san_neg { "PASS\n" } else { "FAIL\n" });

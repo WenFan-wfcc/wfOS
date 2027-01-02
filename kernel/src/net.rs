@@ -679,10 +679,11 @@ pub fn ready() -> bool {
 }
 
 pub fn hosts(name: &str) -> Option<[u8; 4]> {
-    const T: [(&str, [u8; 4]); 3] = [
+    const T: [(&str, [u8; 4]); 4] = [
         ("xiazai.mcwfcc.win", [104, 21, 55, 31]),
         ("os.mcwfcc.win", [104, 21, 55, 31]),
         ("mcwfcc.win", [104, 21, 55, 31]),
+        ("pay.mcwfcc.win", [104, 21, 55, 31]),
     ];
     let mut i = 0;
     while i < T.len() {
@@ -1139,6 +1140,15 @@ fn tcp_frame(t: &Tcp, flags: u8, payload: usize) {
         let c = checksum(&f[ipp..ipp + 20]);
         put16(f, ipp + 10, c);
         send_frame(&f[..total]);
+    }
+}
+
+impl Drop for Tcp {
+    fn drop(&mut self) {
+        if self.up {
+            self.up = false;
+            tcp_frame(self, 0x04, 0);
+        }
     }
 }
 

@@ -1330,6 +1330,7 @@ fn kb_byte(sc: u8) {
                 0x50 => 4,
                 0x49 => 5,
                 0x51 => 6,
+                0x3F => 7,
                 _ => 0,
             };
             if nav != 0 && crate::wfo::key(nav) {
