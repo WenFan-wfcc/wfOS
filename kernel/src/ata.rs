@@ -41,6 +41,7 @@ fn wait(bit: u8, want: bool, spin: u32) -> bool {
 pub enum Kind {
     Ide,
     Sata,
+    Nvme,
 }
 
 pub struct Disk {
@@ -53,6 +54,9 @@ pub struct Disk {
 }
 
 pub fn probe(master: bool) -> Option<Disk> {
+    if let Some(d) = crate::nvme::probe() {
+        return Some(d);
+    }
     if let Some(d) = crate::ahci::probe() {
         return Some(d);
     }
@@ -115,6 +119,9 @@ pub fn ide_probe(master: bool) -> Option<Disk> {
 }
 
 pub fn read(d: &Disk, lba: u64, buf: &mut [u8; 512]) -> bool {
+    if d.kind == Kind::Nvme {
+        return crate::nvme::read(d, lba, buf);
+    }
     if d.kind == Kind::Sata {
         return crate::ahci::read(d, lba, buf);
     }
@@ -172,6 +179,9 @@ pub fn dbg(msg: &str, lba: u64, ok: bool) {
 }
 
 pub fn write(d: &Disk, lba: u64, buf: &[u8; 512]) -> bool {
+    if d.kind == Kind::Nvme {
+        return crate::nvme::write(d, lba, buf);
+    }
     if d.kind == Kind::Sata {
         return crate::ahci::write(d, lba, buf);
     }

@@ -31,6 +31,7 @@ mod mouse;
 mod persist;
 mod ata;
 mod ahci;
+mod nvme;
 mod inst;
 mod sec;
 mod net;
@@ -169,7 +170,11 @@ fn probe_disk() {
         DISK0_NPARTS = n;
     }
     console::puts("[disk] kind=");
-    console::puts(if d.kind == ata::Kind::Sata { "sata" } else { "ide" });
+    console::puts(match d.kind {
+        ata::Kind::Sata => "sata",
+        ata::Kind::Nvme => "nvme",
+        _ => "ide",
+    });
     console::puts(" lba48=");
     put_num(d.lba48 as u64);
     console::puts(" sectors=");

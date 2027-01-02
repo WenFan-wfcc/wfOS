@@ -40,6 +40,7 @@ pub const DRV_NONE: u8 = 0;
 pub const DRV_NET: u8 = 1;
 pub const DRV_AHCI: u8 = 2;
 pub const DRV_IDE: u8 = 3;
+pub const DRV_NVME: u8 = 4;
 static mut BOUND: [u8; 32] = [0; 32];
 static mut BN: usize = 0;
 
@@ -166,6 +167,9 @@ pub fn driver_name(d: PciDev) -> &'static str {
     if d.class == 0x01 && d.subclass == 0x06 {
         return "AHCI 存储";
     }
+    if d.class == 0x01 && d.subclass == 0x08 {
+        return "NVMe 存储";
+    }
     if d.class == 0x01 && d.subclass == 0x01 {
         return "IDE 存储";
     }
@@ -241,6 +245,7 @@ pub fn drv_label(k: u8) -> &'static str {
         DRV_NET => "网卡",
         DRV_AHCI => "AHCI",
         DRV_IDE => "IDE",
+        DRV_NVME => "NVMe",
         _ => "",
     }
 }
