@@ -33,6 +33,7 @@ mod ata;
 mod ahci;
 mod nvme;
 mod uhci;
+mod xhci;
 mod hda;
 mod inst;
 mod sec;
@@ -412,6 +413,7 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     unsafe { net::init() };
     {
         uhci::init();
+        xhci::init();
         let (k, m) = uhci::hid_present();
         desktop::slog("[uhci] kbd=");
         desktop::slogu(k as u64);
