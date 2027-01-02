@@ -2,7 +2,7 @@
 
 ## 环境与构建
 - QEMU 7.2.22 / SeaBIOS TCG：`-machine q35 -m 160 -nic none -cdrom wfos-x64.iso -boot d -display none -vga std -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0`。
-- 产物：kernel 604,xxx B / ISO 2,826,240 B（见提交时 sha 记录；普通构建已包含 xHCI 模块）。
+- 产物：kernel 607,456 B sha256 `88313040dbd7b6dfcc98b9dba166973528b225437dc41178f104df0b1d4d0aa6` / ISO `f8627e072a96cf01d52280e27c3f66c5fc4cffb7df2446e1c4cf6f40551beacc`。
 
 ## 改动（kernel/src/xhci.rs + uhci/main 接线）
 - 新增 xHCI 驱动：PCI class 0C/03/30 查找、BAR0 MMIO、能力寄存器解析（CAplen/DBOFF/RTSOFF/MaxPorts/MaxSlots/CSZ=0）、控制器复位、DCBAAP/CONFIG/CRCR、事件环 + ERST（64 TRB）、命令环（Enable Slot/Address Device/Configure Endpoint）、端口上电/复位/速度读取。
