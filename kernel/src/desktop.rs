@@ -829,6 +829,40 @@ pub fn uname_str() -> &'static str {
     }
 }
 
+pub fn persist_set_user(nm: &str) {
+    unsafe {
+        let b = nm.as_bytes();
+        let n = b.len().min(23);
+        UNAME[..n].copy_from_slice(&b[..n]);
+        ULEN = n;
+    }
+}
+pub fn persist_setup_done() -> bool {
+    unsafe { !(&*(&raw const ST)).eula }
+}
+pub fn persist_wp() -> u8 {
+    unsafe { (&*(&raw const ST)).wp }
+}
+pub fn persist_set_wp(v: u8) {
+    unsafe {
+        (&mut *(&raw mut ST)).wp = v;
+    }
+}
+pub fn persist_names() -> bool {
+    unsafe { (&*(&raw const ST)).names }
+}
+pub fn persist_set_names(v: bool) {
+    unsafe {
+        (&mut *(&raw mut ST)).names = v;
+    }
+}
+pub fn persist_mac() -> bool {
+    unsafe { MAC }
+}
+pub fn persist_set_mac(v: bool) {
+    unsafe { MAC = v; }
+}
+
 fn uname_ready() -> bool {
     unsafe { ULEN > 0 }
 }
@@ -1369,6 +1403,7 @@ fn kb_byte(sc: u8) {
                 }
             } else if st.eula && sc == 0x1C {
                 st.eula = false;
+                crate::persist::save();
                 unsafe {
                     NEED = true;
                 }
@@ -4565,6 +4600,10 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     st.start = false;
     st.eula = true;
     st.welcome = true;
+    if crate::persist::skip_setup() {
+        st.eula = false;
+        st.welcome = false;
+    }
     grid_ensure(st, uw, uh);
     unsafe {
         INST = crate::DISK_N > 0;
@@ -4994,11 +5033,13 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         }
         if hit(x + w - 26 - 76, y + h - 78, 76, 34, mx, my) {
             st.eula = false;
+            crate::persist::save();
             return;
         }
         let aw = 112;
         if hit(x + w - 26 - 76 - 12 - aw, y + h - 78, aw, 34, mx, my) {
             st.eula = false;
+            crate::persist::save();
             return;
         }
         let bx = x + 26;
@@ -5042,16 +5083,19 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
             while j < 4 {
                 if hit(sw + j * 46, y + 90, 40, 32, mx, my) {
                     st.wp = j as u8;
+                    crate::persist::save();
                     return;
                 }
                 j += 1;
             }
             if hit(x + w - 58, y + 206, 44, 22, mx, my) {
                 st.names = !st.names;
+                crate::persist::save();
                 return;
             }
             if hit(x + w - 58, y + 328, 44, 22, mx, my) {
                 unsafe { MAC = !MAC };
+                crate::persist::save();
                 return;
             }
         }
@@ -5133,7 +5177,10 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                             st.shell = sh;
                             open_win(uw, uh, st, 8);
                         }
-                        5 => st.names = !st.names,
+                        5 => {
+                            st.names = !st.names;
+                            crate::persist::save();
+                        }
                         _ => {}
                     }
                     return;
