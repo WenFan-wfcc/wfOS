@@ -284,6 +284,14 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     console::puts(" size ");
     put_num(unsafe { RAM_LEN } as u64);
     console::puts("\n");
+    {
+        let (p, f) = w.write_selftest();
+        console::puts("[wfs] write ");
+        put_num(p as u64);
+        console::puts(" PASS / ");
+        put_num(f as u64);
+        console::puts(" FAIL\n");
+    }
     inst::boot_hook();
     w.list(|ino, nm| {
         console::puts("  file ");
