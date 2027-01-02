@@ -93,7 +93,10 @@ RAM_FILES=(
 if [ -z "${WFOS_NO_CHAT_PKG:-}" ]; then
   RAM_FILES+=("文凡聊天-1.0.0.wfa=$OUT/文凡聊天-1.0.0.wfa")
 fi
-python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 44 "${RAM_FILES[@]}"
+if [ -n "${WFOS_EXTRA_RAM:-}" ]; then
+  RAM_FILES=("$WFOS_EXTRA_RAM" "${RAM_FILES[@]}")
+fi
+python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" "${WFOS_RAM_BLOCKS:-44}" "${RAM_FILES[@]}"
 
 # 系统镜像签名清单：UEFI 引导器启动时用 owner 公钥验签并比对外核/内存盘 SHA-256
 python3 tools/sign_image_manifest.py "$OUT/kernel.bin" "$OUT/ramdisk.wfs" "$OUT/image.sig" >&2

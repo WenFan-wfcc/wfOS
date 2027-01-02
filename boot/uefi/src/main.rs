@@ -512,7 +512,7 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
             return 6;
         }
         wstr("\\ramdisk.wfs", &mut nm);
-        let rn = load_file(root, &nm, 0x2100000, 0x40000);
+        let rn = load_file(root, &nm, 0x2100000, 0x800000);
         if rn < 1024 {
             out_s(" no ramdisk\r\n");
             return 8;

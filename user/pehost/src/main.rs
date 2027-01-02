@@ -4,7 +4,7 @@
 #![no_main]
 use libsys as s;
 
-static mut BUF: [u8; 0x20000] = [0; 0x20000];
+static mut BUF: [u8; 0x400000] = [0; 0x400000];
 
 fn rd16(p: *const u8, o: usize) -> u16 {
     unsafe { core::ptr::read_unaligned(p.add(o) as *const u16) }
@@ -338,6 +338,13 @@ fn load_pe32(p: *const u8, opt: usize, nsec: usize, flen: usize) {
                 } as u64;
                 if val == 0 {
                     break;
+                }
+                if val & 0x8000_0000 != 0 {
+                    out("[pehost]    (按序号导入 ");
+                    out_num(val & 0xFFFF);
+                    out(") -> 未实现\n");
+                    k += 1;
+                    continue;
                 }
                 let nm = cstr((image_base + val + 2) as *const u8);
                 let (id, nargs) = win32_id(nm);

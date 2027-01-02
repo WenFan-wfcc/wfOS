@@ -58,13 +58,28 @@ def main():
     for name, data in files:
         nb = (len(data) + BS - 1) // BS
         blks = [img.alloc() for _ in range(nb)]
+        # 大文件连续区：mkwfs64 顺序分配，无释放/碎片；要求分配结果物理连续
+        if nb > 1:
+            i = 1
+            while i < nb:
+                if blks[i] != blks[0] + i:
+                    raise SystemExit('allocator not contiguous for large file %s' % name)
+                i += 1
         for k, b in enumerate(blks):
             img.buf[b * BS:b * BS + len(data[k * BS:(k + 1) * BS])] = data[k * BS:(k + 1) * BS]
         o = INODE_TAB * BS + (idx - 1) * INODE_SZ
-        img.w16(o, 1)
-        img.w32(o + 4, len(data))
-        for k in range(30):
-            img.w32(o + 8 + k * 4, blks[k] if k < len(blks) else 0)
+        if nb <= 30:
+            img.w16(o, 1)
+            img.w32(o + 4, len(data))
+            for k in range(30):
+                img.w32(o + 8 + k * 4, blks[k] if k < len(blks) else 0)
+        else:
+            img.w16(o, 2)
+            img.w32(o + 4, len(data))
+            img.w32(o + 8, blks[0] if nb else 0)
+            img.w32(o + 12, nb)
+            for k in range(2, 30):
+                img.w32(o + 8 + k * 4, 0)
         img.buf[BS + (idx >> 3)] |= 1 << (idx & 7)
         entries.append((idx, name.encode()))
         idx += 1

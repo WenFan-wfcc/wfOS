@@ -1,0 +1,192 @@
+nel] desktop
+[mouse] intellimouse=1 id=3
+[note] empty
+[inst] disk_n=0 inst=0
+3
+[kernel] run pehost.wfx
+  loaded mem=4206592 entry=0x0000008000002180
+[pehost] wfOS Win32/Win64 兼容层 (c) 2026 WenFan_wfcc
+[pehost] 目标程序 douyin.exe
+[pehost] 读取 ��3�\�j�j 3119784 字节
+[pehost] machine=0x000000000000014c sections=5
+[pehost] PE32：image_base=0x0000000000400000 size=0x0000000000174000 entry=+0x000000000000338f
+[pehost]  节 va=0x0000000000001000 raw=0x0000000000006800
+[pehost]  节 va=0x0000000000008000 raw=0x0000000000001600
+[pehost]  节 va=0x000000000000a000 raw=0x0000000000000600
+[pehost]  节 va=0x000000000016b000 raw=0x0000000000008200
+[pehost]  导入模块: KERNEL32.dll
+[pehost]    SetEnvironmentVariableW -> 未实现
+[pehost]    SetFileAttributesW -> 未实现
+[pehost]    Sleep -> 未实现
+[pehost]    GetTickCount -> 32 位桩
+[pehost]    GetFileSize -> 未实现
+[pehost]    GetModuleFileNameW -> 未实现
+[pehost]    GetCurrentProcess -> 未实现
+[pehost]    CopyFileW -> 未实现
+[pehost]    SetCurrentDirectoryW -> 未实现
+[pehost]    GetFileAttributesW -> 未实现
+[pehost]    GetWindowsDirectoryW -> 未实现
+[pehost]    GetTempPathW -> 未实现
+[pehost]    GetCommandLineW -> 未实现
+[pehost]    GetVersion -> 未实现
+[pehost]    SetErrorMode -> 未实现
+[pehost]    lstrlenW -> 未实现
+[pehost]    lstrcpynW -> 未实现
+[pehost]    GetDiskFreeSpaceW -> 未实现
+[pehost]    ExitProcess -> 32 位桩
+[pehost]    GetShortPathNameW -> 未实现
+[pehost]    CreateThread -> 未实现
+[pehost]    GetLastError -> 未实现
+[pehost]    CreateDirectoryW -> 未实现
+[pehost]    CreateProcessW -> 未实现
+[pehost]    RemoveDirectoryW -> 未实现
+[pehost]    lstrcmpiA -> 未实现
+[pehost]    CreateFileW -> 未实现
+[pehost]    GetTempFileNameW -> 未实现
+[pehost]    WriteFile -> 32 位桩
+[pehost]    lstrcpyA -> 未实现
+[pehost]    MoveFileExW -> 未实现
+[pehost]    lstrcatW -> 未实现
+[pehost]    GetSystemDirectoryW -> 未实现
+[pehost]    GetProcAddress -> 未实现
+[pehost]    GetModuleHandleA -> 未实现
+[pehost]    GetExitCodeProcess -> 未实现
+[pehost]    WaitForSingleObject -> 未实现
+[pehost]    lstrcmpiW -> 未实现
+[pehost]    MoveFileW -> 未实现
+[pehost]    GetFullPathNameW -> 未实现
+[pehost]    SetFileTime -> 未实现
+[pehost]    SearchPathW -> 未实现
+[pehost]    CompareFileTime -> 未实现
+[pehost]    lstrcmpW -> 未实现
+[pehost]    CloseHandle -> 未实现
+[pehost]    ExpandEnvironmentStringsW -> 未实现
+[pehost]    GlobalFree -> 未实现
+[pehost]    GlobalLock -> 未实现
+[pehost]    GlobalUnlock -> 未实现
+[pehost]    GlobalAlloc -> 未实现
+[pehost]    FindFirstFileW -> 未实现
+[pehost]    FindNextFileW -> 未实现
+[pehost]    DeleteFileW -> 未实现
+[pehost]    SetFilePointer -> 未实现
+[pehost]    ReadFile -> 未实现
+[pehost]    FindClose -> 未实现
+[pehost]    lstrlenA -> 未实现
+[pehost]    MulDiv -> 未实现
+[pehost]    MultiByteToWideChar -> 未实现
+[pehost]    WideCharToMultiByte -> 未实现
+[pehost]    GetPrivateProfileStringW -> 未实现
+[pehost]    WritePrivateProfileStringW -> 未实现
+[pehost]    FreeLibrary -> 未实现
+[pehost]    LoadLibraryExW -> 未实现
+[pehost]    GetModuleHandleW -> 未实现
+[pehost]  导入模块: USER32.dll
+[pehost]    GetSystemMenu -> 未实现
+[pehost]    SetClassLongW -> 未实现
+[pehost]    EnableMenuItem -> 未实现
+[pehost]    IsWindowEnabled -> 未实现
+[pehost]    SetWindowPos -> 未实现
+[pehost]    GetSysColor -> 未实现
+[pehost]    GetWindowLongW -> 未实现
+[pehost]    SetCursor -> 未实现
+[pehost]    LoadCursorW -> 未实现
+[pehost]    CheckDlgButton -> 未实现
+[pehost]    GetMessagePos -> 未实现
+[pehost]    LoadBitmapW -> 未实现
+[pehost]    CallWindowProcW -> 未实现
+[pehost]    IsWindowVisible -> 未实现
+[pehost]    CloseClipboard -> 未实现
+[pehost]    SetClipboardData -> 未实现
+[pehost]    EmptyClipboard -> 未实现
+[pehost]    OpenClipboard -> 未实现
+[pehost]    ScreenToClient -> 未实现
+[pehost]    GetWindowRect -> 未实现
+[pehost]    GetDlgItem -> 未实现
+[pehost]    GetSystemMetrics -> 未实现
+[pehost]    SetDlgItemTextW -> 未实现
+[pehost]    GetDlgItemTextW -> 未实现
+[pehost]    MessageBoxIndirectW -> 未实现
+[pehost]    CharPrevW -> 未实现
+[pehost]    CharNextA -> 未实现
+[pehost]    wsprintfA -> 未实现
+[pehost]    DispatchMessageW -> 未实现
+[pehost]    PeekMessageW -> 未实现
+[pehost]    ReleaseDC -> 未实现
+[pehost]    EnableWindow -> 未实现
+[pehost]    InvalidateRect -> 未实现
+[pehost]    SendMessageW -> 未实现
+[pehost]    DefWindowProcW -> 未实现
+[pehost]    BeginPaint -> 未实现
+[pehost]    GetClientRect -> 未实现
+[pehost]    FillRect -> 未实现
+[pehost]    DrawTextW -> 未实现
+[pehost]    EndDialog -> 未实现
+[pehost]    RegisterClassW -> 未实现
+[pehost]    SystemParametersInfoW -> 未实现
+[pehost]    CreateWindowExW -> 未实现
+[pehost]    GetClassInfoW -> 未实现
+[pehost]    DialogBoxParamW -> 未实现
+[pehost]    CharNextW -> 未实现
+[pehost]    ExitWindowsEx -> 未实现
+[pehost]    DestroyWindow -> 未实现
+[pehost]    GetDC -> 未实现
+[pehost]    SetTimer -> 未实现
+[pehost]    SetWindowTextW -> 未实现
+[pehost]    LoadImageW -> 未实现
+[pehost]    SetForegroundWindow -> 未实现
+[pehost]    ShowWindow -> 未实现
+[pehost]    IsWindow -> 未实现
+[pehost]    SetWindowLongW -> 未实现
+[pehost]    FindWindowExW -> 未实现
+[pehost]    TrackPopupMenu -> 未实现
+[pehost]    AppendMenuW -> 未实现
+[pehost]    CreatePopupMenu -> 未实现
+[pehost]    EndPaint -> 未实现
+[pehost]    CreateDialogParamW -> 未实现
+[pehost]    SendMessageTimeoutW -> 未实现
+[pehost]    wsprintfW -> 未实现
+[pehost]    PostQuitMessage -> 未实现
+[pehost]  导入模块: GDI32.dll
+[pehost]    SelectObject -> 未实现
+[pehost]    SetBkMode -> 未实现
+[pehost]    CreateFontIndirectW -> 未实现
+[pehost]    SetTextColor -> 未实现
+[pehost]    DeleteObject -> 未实现
+[pehost]    GetDeviceCaps -> 未实现
+[pehost]    CreateBrushIndirect -> 未实现
+[pehost]    SetBkColor -> 未实现
+[pehost]  导入模块: SHELL32.dll
+[pehost]    SHGetSpecialFolderLocation -> 未实现
+[pehost]    ShellExecuteExW -> 未实现
+[pehost]    SHGetPathFromIDListW -> 未实现
+[pehost]    SHBrowseForFolderW -> 未实现
+[pehost]    SHGetFileInfoW -> 未实现
+[pehost]    SHFileOperationW -> 未实现
+[pehost]  导入模块: ADVAPI32.dll
+[pehost]    AdjustTokenPrivileges -> 未实现
+[pehost]    RegCreateKeyExW -> 未实现
+[pehost]    RegOpenKeyExW -> 未实现
+[pehost]    SetFileSecurityW -> 未实现
+[pehost]    OpenProcessToken -> 未实现
+[pehost]    LookupPrivilegeValueW -> 未实现
+[pehost]    RegEnumValueW -> 未实现
+[pehost]    RegDeleteKeyW -> 未实现
+[pehost]    RegDeleteValueW -> 未实现
+[pehost]    RegCloseKey -> 未实现
+[pehost]    RegSetValueExW -> 未实现
+[pehost]    RegQueryValueExW -> 未实现
+[pehost]    RegEnumKeyW -> 未实现
+[pehost]  导入模块: COMCTL32.dll
+[pehost]    ImageList_Create -> 未实现
+[pehost]    ImageList_AddMasked -> 未实现
+[pehost]    ImageList_Destroy -> 未实现
+[pehost]    (按序号导入 17) -> 未实现
+[pehost]  导入模块: ole32.dll
+[pehost]    OleUninitialize -> 未实现
+[pehost]    OleInitialize -> 未实现
+[pehost]    CoTaskMemFree -> 未实现
+[pehost]    CoCreateInstance -> 未实现
+[pehost] 切换到 32 位兼容模式运行 PE32 …
+U[pehost] PE32 退出，返回码 0
+U  exit ok
+

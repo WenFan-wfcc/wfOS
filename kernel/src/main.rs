@@ -503,7 +503,7 @@ fn load_wfx(name: &str) -> Option<(u64, u64)> {
     }
     let entry = u64::from_le_bytes(stage[8..16].try_into().ok()?);
     let mem = u64::from_le_bytes(stage[16..24].try_into().ok()?);
-    if mem > 0x40_0000 {
+    if mem > 0x80_0000 {
         return None;
     }
     unsafe {
