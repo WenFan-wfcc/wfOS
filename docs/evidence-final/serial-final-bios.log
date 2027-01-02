@@ -1,6 +1,6 @@
 WenFan OS bootloader (c) 2026 WenFan_wfcc
 vbe fb=FD000000 pitch=00002800 res=00000A00x00000640
-kernel sectors=00000119 ramdisk sectors=00000016
+kernel sectors=0000011A ramdisk sectors=00000016
 load
 ercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercdercercercdenter long mode
 SZWenFan OS  (c) 2026 WenFan_wfcc
@@ -26,7 +26,7 @@ wfs: volume mounted at 0x0000000002100000 size 45056
   file cloud.cfg inode 9
   file 文凡聊天-1.0.0.wfa inode 10
 
-[mem] 内核镜像末尾 0x0000000000229000  内核文件 574272 B  内存盘 0x0000000002100000  页表 0x0000000002000000
+[mem] 内核镜像末尾 0x0000000000248000  内核文件 576720 B  内存盘 0x0000000002100000  页表 0x0000000002000000
 
 [crypto] sha256 PASS
 [crypto] hmac   PASS
@@ -60,10 +60,10 @@ wfs: volume mounted at 0x0000000002100000 size 45056
 0
 [chat] 7 PASS / 0 FAIL
 [wfa] 3 PASS / 0 FAIL
-[drv] builtin=7 planned=3 owner_sig=1
+[drv] builtin=8 planned=2 owner_sig=1
 [boot] uefi_verified=0
 [catalog] builtin=9 wfa=1 official=5 owner_sig=1
-[pci] devices=7
+[pci] devices=8
 [acpi] tables=4 xsdt=0 lapic=1 ioapic=1 iso=5 hpet=1 mcfg=0
 [pe] 6 PASS / 0 FAIL
 e1000 10.0.2.15 gw 10.0.2.2
@@ -85,7 +85,15 @@ e1000 10.0.2.15 gw 10.0.2.2
 [uhci] hid ep=0000000000000001 maxp=0000000000000004
 [uhci] HID mouse ready
 [uhci] kbd=1 mouse=1
-[drv] bound=3 pci=7
+[hda] gcap=0x0000000000004401
+[hda] statests=0x0000000000000001
+[hda] codec vid/device=0x000000001af40012
+[hda] nid2 type=0x0000000000000000
+[hda] nid3 type=0x0000000000000004
+[hda] chime started (48k/16/s2, tag=1)
+[hda] chime done lpib=0x0000000000007084
+[hda] ready=1
+[drv] bound=4 pci=8
 [kernel] run hello.wfx
   loaded mem=4096 entry=0x0000008000000020
 [hello] ring3 user process on wfOS x64
@@ -139,3 +147,4 @@ U  exit ok
 [uhci] key report mod=00 keys=00,00,00
 [uhci] key report mod=00 keys=1f,00,00
 [uhci] key report mod=00 keys=00,00,00
+0
