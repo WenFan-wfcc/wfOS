@@ -43,6 +43,17 @@ qemu-system-x86_64 -m 512 -cdrom dist/wfos-x64.iso -boot d -display none -vga st
 NVMe 配置盘：`-machine q35 -drive file=cfg_nvme.img,format=raw,if=none,id=nvm -device nvme,serial=WFOSNVME,drive=nvm`（1MB 配置盘）。
 UEFI：`-machine q35 -drive if=pflash,format=raw,unit=0,file=$OVMF_CODE,readonly=on -drive if=pflash,format=raw,unit=1,file=OVMF_VARS -cdrom dist/wfos-x64.iso -boot d`。
 
+Intel HDA 音频（启动三音提示音，WAV 后端录制）：
+
+```bash
+qemu-system-x86_64 -m 512 -cdrom dist/wfos-x64.iso -boot d -display none -vga std \
+  -audiodev wav,id=snd0,path=hda-out.wav \
+  -device intel-hda,id=hda -device hda-output,audiodev=snd0,bus=hda.0 \
+  -qmp tcp:127.0.0.1:4470,server=on,wait=off -serial file:serial.log
+```
+
+端口/视图：`-vnc 127.0.0.1:1`（VNC 端口 5901），串口 `[hda] chime started (48k/16/s2, tag=1)`、`[hda] ready=1`、`[drv] bound=N pci=M`（含 HDA 时 +1）。QEMU WAV 文件头 data 长度为 0，需按 offset 44 取 PCM 分析；实测仅 QEMU 11.1.0 的 `hda-output` codec（`1af4:0012`），真实 codec 会因拓扑检查跳过。
+
 ## 自动化/测试工具
 
 ```bash

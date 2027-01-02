@@ -2897,6 +2897,8 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
                     "AHCI 存储"
                 } else if bk == crate::pci::DRV_UHCI {
                     "USB UHCI + HID"
+                } else if bk == crate::pci::DRV_HDA {
+                    "Intel HDA 音频"
                 } else {
                     crate::pci::driver_name(d)
                 };

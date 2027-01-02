@@ -2,7 +2,7 @@
 
 日期：2027-01-02。环境：QEMU 7.2.22 / SeaBIOS / TCG，`-m 512 -vga std`，2560×1600。最终 ISO sha256 `1f21239206f36bdce21be7b5817acc492eec766a15455dddf7764fd197b39db0`（2,781,184 B，含驱动框架 v0）；此前 PCI 枚举版为 `32bf1fbad...`。
 
-> 后续更新：NVMe、USB UHCI 驱动已接入并转为内置项，清单计数由 5/5 变为 **7 内置 / 3 规划**；见 `docs/evidence-nvme/`、`docs/evidence-usb-hid/`。本文件其余内容保留为当时那一轮的历史证据。
+> 后续更新：NVMe、USB UHCI、Intel HDA 驱动已接入并转为内置项，清单计数由 5/5 变为 **8 内置 / 2 规划**（规划：WiFi、GPU）；见 `docs/evidence-nvme/`、`docs/evidence-usb-hid/`、`docs/evidence-hda/`。本文件其余内容保留为当时那一轮的历史证据。
 
 ## 做了什么
 

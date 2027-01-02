@@ -5,8 +5,8 @@
 ## 2.2 阶段新增组成
 
 - `src/boot/`：BIOS MBR/stage2 + **UEFI 引导器启动验签**（`image.sig`，owner 公钥，内核+内存盘 SHA-256 比对）。
-- `src/kernel/src/`：`persist.rs`（配置盘 v3 + WFA 包体槽）、`nvme.rs`、`uhci.rs`（UHCI + HID + hub）、`acpi.rs`、`pci.rs`、`drivers.rs`、`catalog.rs`、`drivers/`、`store/`。
-- `src/drivers/builtin.txt`：内置 7 项 / 规划 3 项的 owner 签名驱动清单。
+- `src/kernel/src/`：`persist.rs`（配置盘 v3 + WFA 包体槽）、`nvme.rs`、`uhci.rs`（UHCI + HID + hub）、`hda.rs`（Intel HDA 音频）、`acpi.rs`、`pci.rs`、`drivers.rs`、`catalog.rs`、`drivers/`、`store/`。
+- `src/drivers/builtin.txt`：内置 8 项 / 规划 2 项的 owner 签名驱动清单。
 - `src/store/catalog.txt`：商店三层签名目录（内置 9 / 已支持 WFA 1 / 官网软件 5，官网项仅登记来源）。
 - `src/tools/sign_image_manifest.py`、`sign_driver_manifest.py`、`sign_store_catalog.py`：owner 私钥签镜像/驱动清单/商店目录。
 - `src/tools/mkfat.py`、`mkimg64.py`、`mkwwfa.py` 等镜像/WFA 打包工具。

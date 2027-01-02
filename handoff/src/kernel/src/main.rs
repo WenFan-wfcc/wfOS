@@ -33,6 +33,7 @@ mod ata;
 mod ahci;
 mod nvme;
 mod uhci;
+mod hda;
 mod inst;
 mod sec;
 mod net;
@@ -393,6 +394,12 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slogu(k as u64);
         desktop::slog(" mouse=");
         desktop::slogu(m as u64);
+        desktop::slog("\n");
+    }
+    {
+        hda::init();
+        desktop::slog("[hda] ready=");
+        desktop::slogu(hda::ready() as u64);
         desktop::slog("\n");
     }
     {

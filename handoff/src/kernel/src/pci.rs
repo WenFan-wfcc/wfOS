@@ -42,6 +42,7 @@ pub const DRV_AHCI: u8 = 2;
 pub const DRV_IDE: u8 = 3;
 pub const DRV_NVME: u8 = 4;
 pub const DRV_UHCI: u8 = 5;
+pub const DRV_HDA: u8 = 6;
 static mut BOUND: [u8; 32] = [0; 32];
 static mut BN: usize = 0;
 
@@ -180,6 +181,9 @@ pub fn driver_name(d: PciDev) -> &'static str {
     if d.class == 0x0C && d.subclass == 0x03 && d.progif == 0x00 {
         return "USB UHCI";
     }
+    if d.class == 0x04 && d.subclass == 0x03 {
+        return "Intel HDA 音频";
+    }
     if d.class == 0x06 {
         return "PCI 总线";
     }
@@ -251,6 +255,7 @@ pub fn drv_label(k: u8) -> &'static str {
         DRV_IDE => "IDE",
         DRV_NVME => "NVMe",
         DRV_UHCI => "UHCI",
+        DRV_HDA => "HDA",
         _ => "",
     }
 }
