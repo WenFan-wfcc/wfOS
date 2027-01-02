@@ -4,7 +4,7 @@ use core::arch::asm;
 
 pub const USER_BASE: u64 = 0x80_0000_0000;
 pub const USER_TOP: u64 = 0x100_0000_0000;
-const PHYS_START: u64 = 0x0240_0000;
+const PHYS_START: u64 = 0x0500_0000;
 
 static mut NEXT_PHYS: u64 = PHYS_START;
 static mut TOP: u64 = PHYS_START;

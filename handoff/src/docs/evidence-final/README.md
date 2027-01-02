@@ -8,7 +8,7 @@
 - 最终 BIOS 综合启动：最终 ISO + IDE 1 MB 配置盘（`cfg3.img`）+ e1000 + UHCI 默认自动 hub 拓扑（`-device piix3-usb-uhci -device usb-kbd -device usb-mouse`，不指定 port）+ Intel HDA + WAV 后端（`-audiodev wav,... -device intel-hda -device hda-output`），一次启动核对核心自检/驱动/商店/持久化/输入/音频日志。
 - 最终 UEFI 签名启动回归（`docs/evidence-hda/serial-uefi-signed.log`）。
 - Intel HDA 音频：`docs/evidence-hda/`（WAV 录制、峰值/RMS/分段频率分析、设备页“内置 8 / 规划 2”）。
-- 交接包刷新：`M:\WFOS\handoff` 与 `M:\WFOS\handoff-2.2-20270102.zip`（约 8.6 MB；zip 哈希见同名 `.sha256` 旁路文件）；仓库内 `handoff/` 同步刷新。
+- 交接包刷新：`M:\WFOS\handoff` 与 `M:\WFOS\handoff-2.2-20270102-hda.zip`（约 8.9 MB；zip 哈希见同名 `.sha256` 旁路文件）；仓库内 `handoff/` 同步刷新。
   - 新包结构：`src/`（main af3a154 源码快照，不含 build/out、target、owner-keys）、`docs/`（全部规范/证据/`2.2-交付与边界.md`）、`evidence/`（各轮证据副本）、`dist/`（最终 ISO + `SHA256SUMS.txt` + README）、`tests/`（SeaBIOS/OVMF 冒烟）、`tools/`、`vm/`、2.2 版顶层说明。
   - 不含 `账号.txt`、owner 私钥、真实令牌；仅含标注为开发测试的 `dev-signing-key.json`。
   - 交接包自检：`bash check.sh` → BUILD: YES / RUN: YES / VERSION: MATCH（`SHA256SUMS.txt` 改为 LF 后通过）；`tests/run_qemu_seabios.sh` → `PASS: 已进入桌面`；`tests/run_qemu_ovmf.sh`（补 QEMU 路径回退 + `-machine q35` 后）→ `PASS: OVMF 已进入桌面`。

@@ -1,0 +1,10 @@
+WenFan OS bootloader (c) 2026 WenFan_wfcc
+vbe fb=FD000000 pitch=00002800 res=00000A00x00000640
+kernel sectors=00000132 ramdisk sectors=00000040
+load
+ercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercdercercercercercercercercdenter long mode
+SZWenFan OS  (c) 2026 WenFan_wfcc
+kernel: long mode, 4GiB identity map, PML4 user window
+display: 2560x1600x32 pitch 10240
+
+[boot] policy=require-uefi: BIOS/unsigned image path refused

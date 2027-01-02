@@ -324,9 +324,9 @@ const RED: u32 = 0x00E2493F;
 const HOT: u32 = 0x00EDF4FC;
 const BAR: u32 = 0x00F3F6FA;
 
-const DICON: usize = 9;
-const DESK: [usize; 9] = [10, 2, 3, 4, 5, 6, 7, 9, 0];
-const KIND_NAMES: [&str; 11] = ["设置", "任务管理器", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "命令行", "文凡安全", "文凡聊天"];
+const DICON: usize = 11;
+const DESK: [usize; 11] = [10, 2, 3, 4, 5, 6, 7, 9, 0, 11, 12];
+const KIND_NAMES: [&str; 13] = ["设置", "任务管理器", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "命令行", "文凡安全", "文凡聊天", "计算器", "记事本"];
 
 // 桌面图标网格参数（Win11 风格）：
 //   图标 48 + 上内边距 8 + 标签两行 16*2 + 下内边距 8 = 96 -> 格子 96x96。
@@ -432,9 +432,9 @@ struct St {
     left: bool,
     start: bool,
     eula: bool,
-    open: [bool; 11],
-    wx: [i32; 11],
-    wy: [i32; 11],
+    open: [bool; 13],
+    wx: [i32; 13],
+    wy: [i32; 13],
     front: i32,
     order: [u8; 8],
     nbtn: usize,
@@ -443,8 +443,8 @@ struct St {
     dragicon: i32,
     offx: i32,
     offy: i32,
-    ix: [i32; 10],
-    iy: [i32; 10],
+    ix: [i32; 13],
+    iy: [i32; 13],
     dragwin: i32,
     wdx: i32,
     wdy: i32,
@@ -462,11 +462,11 @@ struct St {
     rk: i32,
     hidden: bool,
     setpg: u8,
-    saved: [bool; 11],
+    saved: [bool; 13],
     minall: bool,
 }
 
-const SEARCH_EN: [(&str, usize); 11] = [
+const SEARCH_EN: [(&str, usize); 13] = [
     ("settings set config control", 0),
     ("task taskmgr monitor", 1),
     ("pc files explorer computer this", 2),
@@ -478,6 +478,8 @@ const SEARCH_EN: [(&str, usize); 11] = [
     ("shell cmd terminal console reg", 8),
     ("security safe antivirus shield", 9),
     ("chat message talk im wenfan", 10),
+    ("calc calculator jisuanqi", 11),
+    ("note notepad text jishiben memo", 12),
 ];
 
 static mut SEARCH: bool = false;
@@ -516,7 +518,7 @@ fn se_hit(k: usize) -> bool {
 
 fn se_first() -> i32 {
     let mut k = 0;
-    while k < 11 {
+    while k < 13 {
         if se_hit(k) {
             return k as i32;
         }
@@ -528,7 +530,7 @@ fn se_first() -> i32 {
 fn se_count() -> i32 {
     let mut k = 0;
     let mut n = 0;
-    while k < 11 {
+    while k < 12 {
         if se_hit(k) {
             n += 1;
         }
@@ -537,11 +539,11 @@ fn se_count() -> i32 {
     n
 }
 
-fn se_list() -> [i32; 11] {
-    let mut out = [-1i32; 11];
+fn se_list() -> [i32; 13] {
+    let mut out = [-1i32; 13];
     let mut k = 0;
     let mut n = 0;
-    while k < 11 {
+    while k < 13 {
         if se_hit(k) {
             out[n] = k as i32;
             n += 1;
@@ -551,9 +553,9 @@ fn se_list() -> [i32; 11] {
     out
 }
 
-static mut APR: [u8; 11] = [100; 11];
+static mut APR: [u8; 13] = [100; 13];
 static mut SPR: u8 = 100;
-static mut DL: [u8; 11] = [0; 11];
+static mut DL: [u8; 13] = [0; 13];
 static mut DHOV: i32 = -1;
 
 fn anim_step() {
@@ -636,9 +638,9 @@ static mut ST: St = St {
     left: false,
     start: false,
     eula: true,
-    open: [false; 11],
-    wx: [0; 11],
-    wy: [0; 11],
+    open: [false; 13],
+    wx: [0; 13],
+    wy: [0; 13],
     front: -1,
     order: [2, 3, 4, 5, 6, 9, 0, 0],
     nbtn: 6,
@@ -647,8 +649,8 @@ static mut ST: St = St {
     dragicon: -1,
     offx: 0,
     offy: 0,
-    ix: [GRID_MARGIN; 10],
-    iy: [GRID_MARGIN; 10],
+    ix: [GRID_MARGIN; 13],
+    iy: [GRID_MARGIN; 13],
     dragwin: -1,
     wdx: 0,
     wdy: 0,
@@ -666,7 +668,7 @@ static mut ST: St = St {
     rk: -1,
     hidden: false,
     setpg: 0,
-    saved: [false; 11],
+    saved: [false; 13],
     minall: false,
 };
 
@@ -894,10 +896,11 @@ fn cycle_win() {
         if st.open.iter().filter(|x| **x).count() == 0 {
             return;
         }
+        let total = st.open.len();
         let mut k = st.front + 1;
         let mut n = 0;
-        while n < 9 {
-            let i = ((k + 9) % 9) as usize;
+        while n < total {
+            let i = ((k % total as i32) + total as i32) as usize % total;
             if st.open[i] {
                 st.front = i as i32;
                 return;
@@ -1327,6 +1330,7 @@ fn kb_byte(sc: u8) {
                 0x50 => 4,
                 0x49 => 5,
                 0x51 => 6,
+                0x3F => 7,
                 _ => 0,
             };
             if nav != 0 && crate::wfo::key(nav) {
@@ -1340,6 +1344,51 @@ fn kb_byte(sc: u8) {
             if crate::chat::key(sc, sh) {
                 unsafe { NEED = true };
                 return;
+            }
+        }
+        if unsafe { ST.open[11] } && unsafe { ST.front == 11 } {
+            let sh = SHIFT;
+            let lab: Option<&'static str> = match sc {
+                0x0E => Some("<"),
+                0x1C => Some("="),
+                _ => match key_char(sc, sh) {
+                    Some(b'0') => Some("0"), Some(b'1') => Some("1"), Some(b'2') => Some("2"),
+                    Some(b'3') => Some("3"), Some(b'4') => Some("4"), Some(b'5') => Some("5"),
+                    Some(b'6') => Some("6"), Some(b'7') => Some("7"), Some(b'8') => Some("8"),
+                    Some(b'9') => Some("9"), Some(b'+') => Some("+"), Some(b'-') => Some("-"),
+                    Some(b'*') => Some("x"), Some(b'/') => Some("/"), Some(b'=') => Some("="),
+                    Some(b'c') | Some(b'C') => Some("C"),
+                    _ => None,
+                }
+            };
+            if let Some(l) = lab {
+                calc_press(l);
+                unsafe { NEED = true };
+                return;
+            }
+        }
+        if unsafe { ST.open[12] } && unsafe { ST.front == 12 } {
+            let sh = SHIFT;
+            if CTRL && sc == 0x1F {
+                note_save();
+                unsafe { NEED = true };
+                return;
+            }
+            if sc == 0x0E {
+                unsafe {
+                    if NOTE_LEN > 0 { NOTE_LEN -= 1; NOTE_SAVED = false; NOTE_ERR = false; NEED = true; }
+                }
+                return;
+            }
+            if sc == 0x1C { note_push(b'\n'); unsafe { NEED = true }; return; }
+            if sc == 0x39 { note_push(b' '); unsafe { NEED = true }; return; }
+            if sc == 0x0F { note_push(b'\t'); unsafe { NEED = true }; return; }
+            if let Some(c) = key_char(sc, sh) {
+                if c >= 0x20 && c < 0x7f {
+                    note_push(c);
+                    unsafe { NEED = true };
+                    return;
+                }
             }
         }
         if EXT {
@@ -1434,9 +1483,18 @@ fn kb_byte(sc: u8) {
             return;
         }
         match sc {
-            0x0E => crate::sh::back(),
-            0x1C => crate::sh::enter(),
-            0x39 => crate::sh::put(b' '),
+            0x0E => {
+                crate::sh::back();
+                unsafe { NEED = true };
+            }
+            0x1C => {
+                crate::sh::enter();
+                unsafe { NEED = true };
+            }
+            0x39 => {
+                crate::sh::put(b' ');
+                unsafe { NEED = true };
+            }
             0x1D | 0x2A | 0x36 | 0x38 | 0x3A => {}
             _ => {
                 let sh = SHIFT;
@@ -1444,6 +1502,7 @@ fn kb_byte(sc: u8) {
                 while i < KT.len() {
                     if KT[i].0 == sc {
                         crate::sh::put(if sh { KT[i].2 } else { KT[i].1 });
+                        unsafe { NEED = true };
                         return;
                     }
                     i += 1;
@@ -1737,6 +1796,366 @@ fn sec_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     g.text(x + 18, y + h - 34, "文凡安全 1.0 · 本地引擎 · WenFan_wfcc", DIM);
 }
 
+
+static mut CALC_D: [u8; 24] = [b'0'; 24];
+static mut CALC_N: usize = 1;
+static mut CALC_ACC: i64 = 0;
+static mut CALC_OP: u8 = 0; // 0 none, b'+' b'-' b'*' b'/'
+static mut CALC_NEW: bool = true;
+static mut CALC_ERR: bool = false;
+
+fn calc_set_i64(mut v: i64) {
+    unsafe {
+        CALC_ERR = false;
+        if v == 0 { CALC_D[0]=b'0'; CALC_N=1; return; }
+        let mut neg = false;
+        if v < 0 { neg = true; v = -v; }
+        let mut buf = [0u8; 24];
+        let mut n = 0usize;
+        while v > 0 && n < 20 { buf[n] = (v % 10) as u8 + b'0'; v /= 10; n += 1; }
+        let mut i = 0usize;
+        if neg && i < 23 { CALC_D[i]=b'-'; i+=1; }
+        while n > 0 && i < 23 { n-=1; CALC_D[i]=buf[n]; i+=1; }
+        if i == 0 { CALC_D[0]=b'0'; i=1; }
+        CALC_N = i;
+    }
+}
+fn calc_cur() -> i64 {
+    unsafe {
+        if CALC_ERR || CALC_N == 0 { return 0; }
+        let mut i = 0usize;
+        let mut neg = false;
+        if CALC_D[0] == b'-' { neg = true; i = 1; }
+        let mut v: i64 = 0;
+        while i < CALC_N { let c=CALC_D[i]; if c>=b'0'&&c<=b'9' { v = v.saturating_mul(10).saturating_add((c-b'0') as i64); } i+=1; }
+        if neg { -v } else { v }
+    }
+}
+fn calc_clear() {
+    unsafe { CALC_D[0]=b'0'; CALC_N=1; CALC_ACC=0; CALC_OP=0; CALC_NEW=true; CALC_ERR=false; }
+}
+fn calc_input_digit(d: u8) {
+    unsafe {
+        if CALC_ERR { calc_clear(); }
+        if CALC_NEW { CALC_N=0; CALC_NEW=false; }
+        if CALC_N == 1 && CALC_D[0] == b'0' { CALC_N=0; }
+        if CALC_N < 18 { CALC_D[CALC_N]=d; CALC_N+=1; }
+        if CALC_N == 0 { CALC_D[0]=b'0'; CALC_N=1; }
+    }
+}
+fn calc_back() {
+    unsafe {
+        if CALC_ERR { calc_clear(); return; }
+        if CALC_NEW { return; }
+        if CALC_N > 0 { CALC_N -= 1; }
+        if CALC_N == 0 { CALC_D[0]=b'0'; CALC_N=1; CALC_NEW=true; }
+    }
+}
+fn calc_apply_op(op: u8) {
+    unsafe {
+        let cur = calc_cur();
+        if CALC_OP != 0 && !CALC_NEW {
+            let r = match CALC_OP {
+                b'+' => CALC_ACC.saturating_add(cur),
+                b'-' => CALC_ACC.saturating_sub(cur),
+                b'*' => CALC_ACC.saturating_mul(cur),
+                b'/' => { if cur == 0 { CALC_ERR=true; CALC_D[..5].copy_from_slice(b"Error"); CALC_N=5; CALC_OP=0; CALC_NEW=true; return; } CALC_ACC / cur },
+                _ => cur,
+            };
+            CALC_ACC = r;
+            calc_set_i64(r);
+        } else if CALC_OP == 0 || CALC_NEW {
+            if !CALC_NEW || CALC_OP == 0 { CALC_ACC = cur; }
+        }
+        CALC_OP = op;
+        CALC_NEW = true;
+    }
+}
+fn calc_eq() {
+    unsafe {
+        let op = CALC_OP;
+        if op == 0 { return; }
+        let cur = calc_cur();
+        let r = match op {
+            b'+' => CALC_ACC.saturating_add(cur),
+            b'-' => CALC_ACC.saturating_sub(cur),
+            b'*' => CALC_ACC.saturating_mul(cur),
+            b'/' => { if cur == 0 { CALC_ERR=true; CALC_D[..5].copy_from_slice(b"Error"); CALC_N=5; CALC_OP=0; CALC_NEW=true; return; } CALC_ACC / cur },
+            _ => cur,
+        };
+        CALC_ACC = r;
+        CALC_OP = 0;
+        CALC_NEW = true;
+        calc_set_i64(r);
+    }
+}
+fn calc_press(label: &str) {
+    match label {
+        "0"|"1"|"2"|"3"|"4"|"5"|"6"|"7"|"8"|"9" => calc_input_digit(label.as_bytes()[0]),
+        "+" => calc_apply_op(b'+'),
+        "-" => calc_apply_op(b'-'),
+        "x" => calc_apply_op(b'*'),
+        "/" => calc_apply_op(b'/'),
+        "=" => calc_eq(),
+        "C" => calc_clear(),
+        "<" => calc_back(),
+        _ => {}
+    }
+    unsafe {
+        slog("[calc] key=");
+        slog(label);
+        slog(" disp=");
+        let d = core::str::from_utf8(&CALC_D[..CALC_N]).unwrap_or("?");
+        slog(d);
+        slog("\n");
+    }
+}
+fn calc_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    g.text(x + 16, y + 46, "计算器", ACC);
+    // display
+    let dx = x + 16; let dy = y + 78; let dw = w - 32; let dh = 72;
+    g.round(dx, dy, dw, dh, 10, 0x00F3F6FA);
+    g.frame(dx, dy, dw, dh, LINE);
+    let s = unsafe { core::str::from_utf8(&CALC_D[..CALC_N]).unwrap_or("0") };
+    let tw = g.text_width(s);
+    let tx = dx + dw - 16 - tw;
+    g.text(tx.max(dx + 10), dy + 24, s, FG);
+    // op indicator
+    unsafe {
+        if CALC_OP != 0 {
+            let mut b=[0u8;1]; b[0]=CALC_OP;
+            if let Ok(op)=core::str::from_utf8(&b) { g.text(dx+12, dy+8, op, DIM); }
+        }
+    }
+    // buttons
+    let labels: [[&str;4];5] = [["C","<","/","x"],["7","8","9","-"],["4","5","6","+"],["1","2","3","="],["0","0","0","="]];
+    let bx = x + 16; let by = y + 166;
+    let bw = (w - 32 - 9) / 4; let bh = 52; let gap = 3;
+    let mut r = 0i32;
+    while r < 5 {
+        let mut c = 0i32;
+        while c < 4 {
+            let lab = labels[r as usize][c as usize];
+            if r == 4 && (c == 1 || c == 2) { c+=1; continue; } // 0 横跨三列
+            if r == 4 && c == 3 { c+=1; continue; } // = drawn tall
+            if r == 3 && c == 3 { c+=1; continue; } // = drawn tall
+            let mut cw = bw;
+            let mut ch = bh;
+            let mut rx = bx + c * (bw + gap);
+            let ry = by + r * (bh + gap);
+            if r == 4 && c == 0 { cw = bw*3 + gap*2; }
+            let (bg, fg) = match lab {
+                "C" | "<" => (0x00FBE9E9, 0x00C0392B),
+                "/" | "x" | "-" | "+" => (0x00EAF2FF, ACC),
+                "=" => (ACC, 0x00FFFFFF),
+                _ => (0x00F7F9FC, FG),
+            };
+            g.round(rx, ry, cw, ch, 10, bg);
+            g.frame(rx, ry, cw, ch, LINE);
+            let tw = g.text_width(lab);
+            g.text(rx + (cw - tw)/2, ry + (ch - 16)/2, lab, fg);
+            c+=1;
+        }
+        r+=1;
+    }
+    // tall = button at col3 row3-4
+    let rx = bx + 3*(bw+gap);
+    let ry = by + 3*(bh+gap);
+    let ch2 = bh*2+gap;
+    g.round(rx, ry, bw, ch2, 10, ACC);
+    g.frame(rx, ry, bw, ch2, LINE);
+    let tw = g.text_width("=");
+    g.text(rx + (bw - tw)/2, ry + (ch2-16)/2, "=", 0x00FFFFFF);
+    g.text(x + 16, y + h - 28, "仅整数四则运算", DIM);
+}
+
+fn calc_hit(x: i32, y: i32, w: i32, _h: i32, mx: i32, my: i32) -> Option<&'static str> {
+    let bx = x + 16; let by = y + 166;
+    let bw = (w - 32 - 9) / 4; let bh = 52; let gap = 3;
+    // tall =
+    let rx = bx + 3*(bw+gap);
+    let ry = by + 3*(bh+gap);
+    let ch2 = bh*2+gap;
+    if hit(rx, ry, bw, ch2, mx, my) { return Some("="); }
+    let labels: [[&str;4];5] = [["C","<","/","x"],["7","8","9","-"],["4","5","6","+"],["1","2","3","="],["0","0","0","="]];
+    let mut r = 0i32;
+    while r < 5 {
+        let mut c = 0i32;
+        while c < 4 {
+            let lab = labels[r as usize][c as usize];
+            if r == 4 && (c == 1 || c == 2) { c+=1; continue; }
+            if r == 4 && c == 3 { c+=1; continue; }
+            if r == 3 && c == 3 { c+=1; continue; }
+            let mut cw = bw;
+            let rx2 = bx + c * (bw + gap);
+            let ry2 = by + r * (bh + gap);
+            if r == 4 && c == 0 { cw = bw*3 + gap*2; }
+            if hit(rx2, ry2, cw, bh, mx, my) { return Some(lab); }
+            c+=1;
+        }
+        r+=1;
+    }
+    None
+}
+static mut NOTE: [u8; 480] = [0; 480];
+static mut NOTE_LEN: usize = 0;
+static mut NOTE_SAVED: bool = true;
+static mut NOTE_ERR: bool = false;
+
+fn note_init() {
+    unsafe {
+        let mut loaded = false;
+        let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+        if let Some(ino) = w.find("note.txt") {
+            let mut tmp = [0u8; 480];
+            let n = w.read(ino, tmp.as_mut_ptr(), NOTE.len()).min(NOTE.len());
+            NOTE[..n].copy_from_slice(&tmp[..n]);
+            NOTE_LEN = n;
+            NOTE_SAVED = true;
+            NOTE_ERR = false;
+            loaded = true;
+            slog("[note] loaded from wfs note.txt len=");
+            slogu(n as u64);
+            slog("\n");
+        }
+        if !loaded {
+            let mut tmp = [0u8; 480];
+            if let Some((n, copy)) = crate::persist::note_read(&mut tmp) {
+                let n = n.min(NOTE.len());
+                NOTE[..n].copy_from_slice(&tmp[..n]);
+                NOTE_LEN = n;
+                NOTE_SAVED = true;
+                NOTE_ERR = false;
+                loaded = true;
+                slog("[note] loaded len=");
+                slogu(n as u64);
+                slog(" copy=");
+                slogu(copy as u64);
+                slog("\n");
+            }
+        }
+        if !loaded {
+            NOTE_LEN = 0;
+            NOTE_SAVED = true;
+            NOTE_ERR = false;
+            slog("[note] empty\n");
+        }
+    }
+}
+
+fn note_push(c: u8) {
+    unsafe {
+        let nc = if c == b'\t' { b' ' } else { c };
+        if (nc >= 0x20 && nc < 0x7f) || nc == b'\n' {
+            if NOTE_LEN < NOTE.len() {
+                NOTE[NOTE_LEN] = nc;
+                NOTE_LEN += 1;
+                NOTE_SAVED = false;
+                NOTE_ERR = false;
+            }
+        }
+    }
+}
+
+fn note_save() {
+    unsafe {
+        let data = &NOTE[..NOTE_LEN];
+        let legacy = crate::persist::note_write(data);
+        let user = crate::persist::uf_save("note.txt", data);
+        let ok = legacy || user;
+        NOTE_SAVED = ok;
+        NOTE_ERR = !ok;
+        slog("[note] wfs_user=");
+        slogu(user as u64);
+        slog("\n");
+        slog(if ok { "[note] save ok\n" } else { "[note] save failed\n" });
+    }
+}
+
+fn note_draw_line(g: &Screen, dx: i32, dy: i32, lh: i32, skip: i32, maxl: i32, ln: i32, from: usize, to: usize) {
+    if ln >= skip && ln < skip + maxl {
+        unsafe {
+            if let Ok(t) = core::str::from_utf8(&NOTE[from..to]) {
+                g.text(dx + 12, dy + 10 + (ln - skip) * lh, t, FG);
+            }
+        }
+    }
+}
+
+fn note_draw_text(g: &Screen, dx: i32, dy: i32, dw: i32, dh: i32) {
+    let maxw = dw - 24;
+    let lh = 18i32;
+    let maxl = ((dh - 16) / lh).max(1);
+    let mut total = 1i32;
+    let mut lw = 0i32;
+    let mut i = 0usize;
+    let nlen = unsafe { NOTE_LEN };
+    while i < nlen {
+        let c = unsafe { NOTE[i] };
+        if c == b'\n' {
+            total += 1;
+            lw = 0;
+            i += 1;
+            continue;
+        }
+        let one = [c];
+        let cw = core::str::from_utf8(&one).map(|t| g.text_width(t)).unwrap_or(8);
+        if lw + cw > maxw {
+            total += 1;
+            lw = 0;
+        }
+        lw += cw;
+        i += 1;
+    }
+    let skip = (total - maxl).max(0);
+    let mut line_no = 0i32;
+    let mut start = 0usize;
+    let mut i2 = 0usize;
+    let mut cur_w = 0i32;
+    while i2 <= nlen {
+        let at_end = i2 == nlen;
+        let c = if at_end { b'\n' } else { unsafe { NOTE[i2] } };
+        if c == b'\n' {
+            note_draw_line(g, dx, dy, lh, skip, maxl, line_no, start, i2);
+            line_no += 1;
+            start = i2 + 1;
+            cur_w = 0;
+            i2 += 1;
+            if at_end {
+                break;
+            }
+            continue;
+        }
+        let one = [c];
+        let cw = core::str::from_utf8(&one).map(|t| g.text_width(t)).unwrap_or(8);
+        if cur_w + cw > maxw {
+            note_draw_line(g, dx, dy, lh, skip, maxl, line_no, start, i2);
+            line_no += 1;
+            start = i2;
+            cur_w = 0;
+        }
+        cur_w += cw;
+        i2 += 1;
+    }
+}
+
+fn note_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    g.text(x + 16, y + 46, "记事本", ACC);
+    let (dx, dy, dw, dh) = (x + 16, y + 74, w - 32, h - 132);
+    g.round(dx, dy, dw, dh, 10, 0x00F7F9FC);
+    g.frame(dx, dy, dw, dh, LINE);
+    note_draw_text(g, dx, dy, dw, dh);
+    let (st, col) = unsafe {
+        if NOTE_ERR { ("保存失败", RED) }
+        else if NOTE_SAVED { ("已保存", GREEN) }
+        else { ("未保存", AMBER) }
+    };
+    g.text(x + 16, y + h - 40, "字数", DIM);
+    num(g, x + 16 + g.text_width("字数 ") + 2, y + h - 40, unsafe { NOTE_LEN as u64 }, DIM);
+    g.text(x + 96, y + h - 40, st, col);
+    g.text(x + 176, y + h - 40, "Ctrl+S 保存 · Enter 换行 · 退格 · WFS+配置盘持久化", DIM);
+}
+
 fn winsize(k: usize) -> (i32, i32) {
     match k {
         0 => (660, 720),
@@ -1749,6 +2168,8 @@ fn winsize(k: usize) -> (i32, i32) {
         7 => (646, 452),
         9 => (760, 620),
         10 => (780, 560),
+        11 => (360, 500),
+        12 => (620, 440),
         _ => (760, 470),
     }
 }
@@ -1999,13 +2420,13 @@ fn glyph(g: &Screen, i: usize, x: i32, y: i32) {
     }
 }
 
-const APP_TOP: [u32; 11] = [
+const APP_TOP: [u32; 13] = [
     0x00AEB9C9, 0x004B627A, 0x0064C3FF, 0x003BD8FF, 0x004CB6FF, 0x00FFBE58,
-    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C,
+    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C, 0x007A8A9E, 0x00FFE08A,
 ];
-const APP_BOT: [u32; 11] = [
+const APP_BOT: [u32; 13] = [
     0x005E6978, 0x001E2A38, 0x001A5FD4, 0x00125CE0, 0x000A48D2, 0x00EE5A00,
-    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A,
+    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A, 0x003A4658, 0x00D89A2B,
 ];
 
 fn app_tile(g: &Screen, x: i32, y: i32, top: u32, bot: u32) {
@@ -2033,7 +2454,7 @@ fn thick_line(g: &Screen, x0: i32, y0: i32, x1: i32, y1: i32, c: u32, w: i32) {
 }
 
 fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
-    let k = i.min(10);
+    let k = i.min(12);
     let (cx, cy) = (x + 40, y + 34);
     let w = 0x00FFFFFF;
     app_tile(g, x + 12, y + 6, APP_TOP[k], APP_BOT[k]);
@@ -2140,6 +2561,15 @@ fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
             g.circle(cx, cy - 3, 3, 0x0024B858);
             g.circle(cx + 9, cy - 3, 3, 0x0024B858);
         }
+        12 => {
+            // 记事本：白色纸页 + 琥珀页眉 + 横线 + 铅笔
+            g.round(cx - 18, cy - 20, 36, 38, 5, w);
+            g.round(cx - 18, cy - 20, 36, 9, 5, 0x00F6C453);
+            g.rect(cx - 11, cy - 5, 22, 2, 0x006B7687);
+            g.rect(cx - 11, cy + 2, 19, 2, 0x006B7687);
+            g.rect(cx - 11, cy + 9, 14, 2, 0x006B7687);
+            thick_line(g, cx + 8, cy + 14, cx + 19, cy + 3, 0x00C0392B, 3);
+        }
         _ => {}
     }
 }
@@ -2232,7 +2662,7 @@ fn icon_label(g: &Screen, x: i32, y: i32, w: i32, t: &str) {
 }
 
 fn draw_icon_cell(g: &Screen, uw: i32, uh: i32, st: &St, i: usize, hover: bool) {
-    let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置"];
+    let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置", "计算器", "记事本"];
     let (x, y) = (st.ix[i], st.iy[i]);
     if x < -500 { return; }
     // 只重画这一格背景（含渐变与网格线），不整屏刷
@@ -2651,6 +3081,29 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             set_kv(g, cx, cy + 312, cw, "内核", "微内核 · ring0/ring3 隔离");
             set_kv(g, cx, cy + 336, cw, "文件系统", "WFS1");
             set_kv(g, cx, cy + 360, cw, "Windows DLL 兼容层", "Win10/11");
+            let c4 = cy + 430;
+            set_card(g, cx, c4, cw, 126, "音频（Intel HDA）");
+            if crate::hda::ready() {
+                let r1 = c4 + 58;
+                let r2 = c4 + 92;
+                let bxm = cx + cw - 14 - 60;
+                let bxp = cx + cw - 14 - 28;
+                let swx = cx + cw - 14 - 44;
+                let (mx, my) = (st.mx, st.my);
+                g.text(cx + 14, r1, "输出音量", FG);
+                let lv = ["1/5", "2/5", "3/5", "4/5", "5/5"][crate::hda::volume().min(4) as usize];
+                g.text(bxm - 8 - g.text_width(lv), r1, lv, FG);
+                set_step(g, bxm, r1 - 5, "-", hit(bxm, r1 - 5, 26, 24, mx, my));
+                set_step(g, bxp, r1 - 5, "+", hit(bxp, r1 - 5, 26, 24, mx, my));
+                g.text(cx + 14, r2, "静音", FG);
+                set_toggle(g, swx, r2 - 9, crate::hda::mute());
+                let bh = hit(cx + 150, r2 - 6, 130, 26, mx, my);
+                g.round_frame(cx + 150, r2 - 6, 130, 26, 7, ACC, if bh { HOT } else { PANEL });
+                g.text_center(cx + 150, 130, r2, "试听提示音", ACC);
+                g.text(cx + 14, c4 + 116, "HDA DAC/line-out · 48k/16-bit/立体声 · 轮询 DMA", DIM);
+            } else {
+                g.text(cx + 14, c4 + 46, "未检测到受支持的 Intel HDA codec", DIM);
+            }
         }
         1 => {
             g.text(cx, cy, "鼠标与滚轮", ACC);
@@ -3546,7 +3999,7 @@ fn alloc_size(iw: usize, ih: usize, dw: i32, dh: i32) -> &'static str {
     }
 }
 
-const SP_KINDS: [usize; 9] = [3, 5, 6, 7, 8, 9, 4, 2, 10];
+const SP_KINDS: [usize; 11] = [3, 5, 6, 7, 11, 8, 9, 4, 2, 10, 12];
 
 fn sp_kind_at(slot: usize) -> Option<usize> {
     let mut s = 0usize;
@@ -3592,7 +4045,7 @@ fn start_panel(g: &Screen, uw: i32, uh: i32, st: &St) {
     g.text(x + 54, y + 26, "搜索", DIM);
     g.text(x + 20, y + 66, "已固定", ACC);
     let mut i = 0;
-    while i < 9 {
+    while i < SP_KINDS.len() {
         let k = match sp_kind_at(i) {
             Some(k) => k,
             None => break,
@@ -3857,7 +4310,7 @@ fn sh_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
 }
 
 fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
-    let k = k.min(10);
+    let k = k.min(12);
     let (cx, cy) = (x + 9, y + 9);
     let w = 0x00FFFFFF;
     g.round(x, y, 18, 18, 5, APP_BOT[k]);
@@ -3937,6 +4390,21 @@ fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
             g.circle(cx - 3, cy - 1, 1, 0x0024B858);
             g.circle(cx, cy - 1, 1, 0x0024B858);
             g.circle(cx + 3, cy - 1, 1, 0x0024B858);
+        }
+        11 => {
+            g.round(cx - 10, cy - 14, 20, 28, 4, w);
+            g.round(cx - 8, cy - 12, 16, 8, 2, 0x007A8A9E);
+            let mut rr=0i32; while rr<3 { let mut cc=0i32; while cc<3 {
+                let kx=cx-6+cc*5; let ky=cy+0+rr*4;
+                g.rect(kx, ky, 3, 2, if rr==2 && cc==2 { 0x00FFCC66 } else { w });
+                cc+=1; } rr+=1; }
+        }
+        12 => {
+            g.round(cx - 6, cy - 8, 12, 16, 2, w);
+            g.rect(cx - 4, cy - 5, 8, 2, 0x00F6C453);
+            g.rect(cx - 4, cy - 1, 7, 1, 0x006B7687);
+            g.rect(cx - 4, cy + 2, 5, 1, 0x006B7687);
+            thick_line(g, cx + 4, cy + 5, cx + 8, cy + 1, 0x00C0392B, 1);
         }
         _ => {}
     }
@@ -4751,7 +5219,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     ttf::load2("字体-CFF.otf");
     ttf::use_font(0);
     let st = &mut *(&raw mut ST);
-    st.open = [false; 11];
+    st.open = [false; 13];
     st.front = -1;
     st.nbtn = 6;
     st.start = false;
@@ -4762,6 +5230,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
         st.welcome = false;
     }
     grid_ensure(st, uw, uh);
+    note_init();
     unsafe {
         INST = crate::DISK_N > 0;
         crate::console::puts("[inst] disk_n=");
@@ -5143,7 +5612,7 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         let (x, y, w, _h) = search_box(uw, uh);
         let list = se_list();
         let mut i = 0;
-        while i < 8 && list[i] >= 0 {
+        while i < list.len() && list[i] >= 0 {
             if hit(x + 14, y + 100 + i as i32 * 44, w - 28, 40, mx, my) {
                 let k = list[i] as usize;
                 unsafe {
@@ -5233,6 +5702,44 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                 return;
             }
             i += 1;
+        }
+        if st.setpg == 0 {
+            let c4 = y + 44 + 430;
+            let r1 = c4 + 58;
+            let r2 = c4 + 92;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            if crate::hda::ready() {
+                if hit(bxm, r1 - 5, 26, 24, mx, my) {
+                    crate::hda::volume_down();
+                    slog("[hda] vol=");
+                    slogu(crate::hda::volume() as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(bxp, r1 - 5, 26, 24, mx, my) {
+                    crate::hda::volume_up();
+                    slog("[hda] vol=");
+                    slogu(crate::hda::volume() as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(swx, r2 - 9, 44, 24, mx, my) {
+                    let m = crate::hda::toggle_mute();
+                    slog("[hda] mute=");
+                    slogu(m as u64);
+                    slog("\n");
+                    return;
+                }
+                if hit(cx + 150, r2 - 6, 130, 26, mx, my) {
+                    let ok = crate::hda::play_chime();
+                    slog("[hda] replay=");
+                    slogu(ok as u64);
+                    slog("\n");
+                    return;
+                }
+            }
         }
         if st.setpg == 3 {
             let sw = x + w - 214;
@@ -5332,6 +5839,7 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                             let sh = (k - 1) as u8;
                             crate::sh::start(sh);
                             st.shell = sh;
+                            crate::persist::opt_save();
                             open_win(uw, uh, st, 8);
                         }
                         5 => {
@@ -5455,7 +5963,7 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         let (bx, by, bw, bh) = start_box(uw, uh);
         if hit(bx, by, bw, bh, mx, my) {
             let mut i = 0;
-            while i < 9 {
+            while i < SP_KINDS.len() {
                 let smk = match sp_kind_at(i) {
                     Some(k) => k,
                     None => break,
@@ -5507,7 +6015,7 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         i += 1;
     }
     unsafe { DESK_SEL = -1; }
-    let mut k = 10i32;
+    let mut k = 11i32;
     while k >= 0 {
         let kk = k as usize;
         if st.open[kk] {
@@ -5576,6 +6084,12 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                 }
                 if kk == 10 {
                     crate::chat::click(mx, my, x, y, ww, wh);
+                    return;
+                }
+                if kk == 11 {
+                    if let Some(lab) = calc_hit(x, y, ww, wh, mx, my) {
+                        calc_press(lab);
+                    }
                     return;
                 }
                 return;
@@ -5723,6 +6237,8 @@ fn app(g: &Screen, k: usize, x: i32, y: i32) {
         7 => demo3d_win(g, x, y, w, h),
         9 => sec_win(g, x, y, w, h),
         10 => crate::chat::win(g, x, y, w, h),
+        11 => calc_win(g, x, y, w, h),
+        12 => note_win(g, x, y, w, h),
         _ => sh_win(g, x, y, w, h),
     }
 }
@@ -5759,7 +6275,7 @@ fn search_panel(g: &Screen, uw: i32, uh: i32) {
         g.text(x + 22, y + 78, if SQN == 0 { "全部应用" } else { "最佳匹配" }, DIM);
         let list = se_list();
         let mut i = 0;
-        while i < 8 && list[i] >= 0 {
+        while i < list.len() && list[i] >= 0 {
             let k = list[i] as usize;
             let iy = y + 100 + i as i32 * 44;
             if i == 0 {
@@ -5830,7 +6346,7 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
     }
     icons(g, st);
     let mut k = 0;
-    while k < 11 {
+    while k < st.open.len() {
         if st.open[k] && st.front != k as i32 {
             win_draw(g, k, false);
         }

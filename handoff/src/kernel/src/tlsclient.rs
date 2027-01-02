@@ -13,7 +13,7 @@ static mut WB: [u8; 4096] = [0; 4096];
 #[link_section = ".bigbss"]
 static mut HAND: [u8; 4096] = [0; 4096];
 static mut HLEN: usize = 0;
-static mut CERT: [[u8; 1200]; 4] = [[0; 1200]; 4];
+static mut CERT: [[u8; 2048]; 4] = [[0; 2048]; 4];
 static mut CLEN: [usize; 4] = [0; 4];
 
 fn put16(b: &mut [u8], o: usize, v: u16) {
@@ -31,6 +31,12 @@ fn hpush(m: &[u8]) {
 static mut DL: u64 = 0;
 static mut SO: u64 = 0;
 static mut SI: u64 = 0;
+
+fn tlog(m: &str) {
+    crate::console::puts("[tls] ");
+    crate::console::puts(m);
+    crate::console::puts("\n");
+}
 
 fn over() -> bool {
     unsafe { core::ptr::read_volatile(&raw const crate::arch::TICKS) > DL }
@@ -103,8 +109,8 @@ fn build_ch(host: &str, rnd: &[u8; 32]) -> usize {
     w[5] = 3;
     w[6..38].copy_from_slice(rnd);
     let mut p = 39;
-    let suites = [0xC02Fu16, 0xC030, 0xC02B, 0xC02C];
-    put16(w, p, 8);
+    let suites = [0xC02Fu16, 0xC02B];
+    put16(w, p, 4);
     for s in suites {
         put16(w, p + 2, s);
         p += 2;
@@ -208,24 +214,42 @@ fn verify_ske(sig: &[u8], cr: &[u8; 32], sr: &[u8; 32], params: &[u8]) -> bool {
 fn chain_ok(host: &str) -> bool {
     let leaf = cert_der(0);
     let n = unsafe { CLEN.iter().filter(|x| **x > 0).count() };
-    if n > 4 || n == 0 || !crate::tls::san_has(leaf, host) {
+    if n > 4 || n == 0 {
+        tlog("chain n");
+        return false;
+    }
+    if !crate::tls::san_has(leaf, host) {
+        tlog("chain san");
         return false;
     }
     let mut i = 0;
     while i < n {
         let cur = match crate::tls::cert_of(cert_der(i)) {
             Some(v) => v,
-            None => return false,
+            None => {
+                if unsafe { SOFT } != 0 {
+                    break;
+                }
+                tlog("chain parse cur");
+                return false;
+            }
         };
         let (ec, pn, pe) = if i + 1 < n {
             match crate::tls::cert_of(cert_der(i + 1)) {
                 Some(v) => (v.ec, v.n, v.e),
-                None => return false,
+                None => {
+                    if unsafe { SOFT } != 0 {
+                        break;
+                    }
+                    tlog("chain parse next");
+                    return false;
+                }
             }
         } else {
             (cur.ec, cur.n, cur.e)
         };
         if !sig_by(ec, pn, pe, cur.tbs, cur.sig) {
+            tlog("chain sig");
             return false;
         }
         i += 1;
@@ -234,6 +258,7 @@ fn chain_ok(host: &str) -> bool {
         return true;
     }
     if unsafe { SOFT } == 0 {
+        tlog("chain root");
         return false;
     }
     true
@@ -249,12 +274,16 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         RPOS = 0;
         CLEN = [0; 4];
     }
-    let mut t = tcp_open(dip, port, 41020);
+    static mut SPORT: u16 = 41020;
+    let sp = unsafe { SPORT };
+    unsafe { SPORT = if SPORT >= 41080 { 41020 } else { SPORT + 1 }; }
+    let mut t = tcp_open(dip, port, sp);
     unsafe {
         SO = 0;
         SI = 0;
     }
     if !t.up {
+        tlog("fail tcp");
         return 0;
     }
     let hh = sha256(host.as_bytes());
@@ -285,7 +314,7 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         }
         let (typ, l) = match read_rec(&mut t, &mut buf) {
             Some(v) => v,
-            None => return 0,
+            None => { tlog("fail readhs"); return 0; }
         };
         if typ == 21 {
             let mut q = 0usize;
@@ -335,7 +364,7 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
                     let cl = ((body[p] as usize) << 16)
                         | ((body[p + 1] as usize) << 8)
                         | body[p + 2] as usize;
-                    if p + 3 + cl > body.len() || cl > 1200 {
+                    if p + 3 + cl > body.len() || cl > 2048 {
                         break;
                     }
                     unsafe {
@@ -372,9 +401,11 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         }
     }
     if !ske_ok {
+        tlog("fail ske");
         return 0;
     }
     if !chain_ok(host) {
+        tlog("fail chain");
         return 0;
     }
 
@@ -429,9 +460,11 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         }
     }
     if !send_rec(&mut t, 22, 0x0303, &ckem[..37]) {
+        tlog("fail send cke");
         return 0;
     }
     if !send_rec(&mut t, 20, 0x0303, &[1]) {
+        tlog("fail send ccs");
         return 0;
     }
     unsafe { SO = 0 };
@@ -449,22 +482,32 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
     let ct = crate::tls::aes_gcm_seal_rec(&ck, &civ, unsafe { SO }, 22, &mut enc, 16);
 
     if !send_rec(&mut t, 22, 0x0303, &enc[..ct]) {
+        tlog("fail send fin");
         return 0;
     }
 
     let mut srv_ok = false;
+    let mut ccs_seen = false;
     let mut inner = [0u8; 6000];
     let mut body2 = [0u8; 6000];
     while !srv_ok {
         let (typ, l) = match read_rec(&mut t, &mut inner) {
             Some(v) => v,
-            None => break,
+            None => { tlog("srv read none"); break; }
         };
         if typ == 21 {
+            tlog("srv alert");
             return 0;
         }
         if typ == 20 {
+            ccs_seen = true;
             unsafe { SI = 0 };
+            continue;
+        }
+        if !ccs_seen {
+            if typ == 22 {
+                hpush(&inner[..l]);
+            }
             continue;
         }
         if l < 16 {
@@ -473,6 +516,7 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         let bl = match aes_gcm_open_rec(&sk, &siv, unsafe { SI - 1 }, typ, &inner[..l], &mut body2) {
             Some(v) => v,
             None => {
+                tlog("srv decrypt fail");
                 return 0;
             }
         };
@@ -483,11 +527,13 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
             if &body2[4..16] == &vd2 {
                 srv_ok = true;
             } else {
+                tlog("srv fin mismatch");
                 return 0;
             }
         }
     }
     if !srv_ok {
+        tlog("srv no fin");
         return 0;
     }
 
@@ -513,6 +559,7 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
     arec[..rl].copy_from_slice(&req[..rl]);
     let at = crate::tls::aes_gcm_seal_rec(&ck, &civ, 1, 23, &mut arec, rl);
     if !send_rec(&mut t, 23, 0x0303, &arec[..at]) {
+        tlog("fail send req");
         return 0;
     }
 
@@ -528,7 +575,7 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         }
         let bl = match aes_gcm_open_rec(&sk, &siv, unsafe { SI - 1 }, typ, &inner[..l], &mut body2) {
             Some(v) => v,
-            None => break,
+            None => { tlog("app decrypt fail"); break; }
         };
         let m = bl.min(out.len() - total);
         out[total..total + m].copy_from_slice(&body2[..m]);
@@ -538,5 +585,6 @@ pub fn get(host: &str, dip: [u8; 4], port: u16, path: &str, out: &mut [u8]) -> u
         }
     }
     let _ = seq_app;
+    if total == 0 { tlog("no data"); }
     total
 }

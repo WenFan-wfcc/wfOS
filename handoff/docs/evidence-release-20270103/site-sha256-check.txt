@@ -1,0 +1,2 @@
+wfos-2.2-20270103.iso: OK
+handoff-2.2-20270103.zip: OK

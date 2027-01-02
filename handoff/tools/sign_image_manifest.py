@@ -15,6 +15,7 @@ import mkwwfa
 
 MAGIC = b'WFIMG001'
 VERSION = 1
+MIN_IMG_VER = 2
 
 
 def main():
@@ -24,13 +25,15 @@ def main():
     kp, rp, outp = sys.argv[1], sys.argv[2], sys.argv[3]
     kb = open(kp, 'rb').read()
     rb = open(rp, 'rb').read()
+    img_ver = int(os.environ.get('WFOS_IMG_VER', str(MIN_IMG_VER)))
     payload = (
         'format=WFIMG001\n'
+        'img_ver=%d\n'
         'kernel_sha256=%s\n'
         'kernel_size=%d\n'
         'ramdisk_sha256=%s\n'
         'ramdisk_size=%d\n'
-        % (hashlib.sha256(kb).hexdigest(), len(kb), hashlib.sha256(rb).hexdigest(), len(rb))
+        % (img_ver, hashlib.sha256(kb).hexdigest(), len(kb), hashlib.sha256(rb).hexdigest(), len(rb))
     ).encode('ascii')
     key_path = mkwwfa.key_path_default()
     if os.path.basename(key_path) == 'dev-signing-key.json':
@@ -41,8 +44,8 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(outp)), exist_ok=True)
     with open(outp, 'wb') as f:
         f.write(blob)
-    print('[img-sign] kernel=%d sha=%s ramdisk=%d sha=%s -> %s (%d B)'
-          % (len(kb), hashlib.sha256(kb).hexdigest()[:16], len(rb), hashlib.sha256(rb).hexdigest()[:16],
+    print('[img-sign] img_ver=%d kernel=%d sha=%s ramdisk=%d sha=%s -> %s (%d B)'
+          % (img_ver, len(kb), hashlib.sha256(kb).hexdigest()[:16], len(rb), hashlib.sha256(rb).hexdigest()[:16],
              os.path.basename(outp), len(blob)), file=sys.stderr)
     return 0
 

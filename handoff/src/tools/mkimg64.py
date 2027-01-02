@@ -93,12 +93,13 @@ def main():
     img += bytes(512 * ROOT_SECS)
     img += payload_disk
     if len(img) > FLOPPY:
-        raise SystemExit('镜像超出 1.44MB：%d 字节（内核 %d + 内存盘 %d）' % (len(img), len(kernel), len(ramdisk)))
-    img += b'\0' * (FLOPPY - len(img))
-    imgp = os.path.join(OUT, 'wfos64.img')
-    with open(imgp, 'wb') as f:
-        f.write(img)
-    print('软盘镜像 %s：%d 字节（内核 %d / 内存盘 %d）' % (imgp, len(img), len(kernel), len(ramdisk)))
+        print('跳过软盘镜像：载荷 %d 字节超过 1.44MB（内核 %d + 内存盘 %d），仅生成光盘镜像' % (len(img), len(kernel), len(ramdisk)))
+    else:
+        img += b'\0' * (FLOPPY - len(img))
+        imgp = os.path.join(OUT, 'wfos64.img')
+        with open(imgp, 'wb') as f:
+            f.write(img)
+        print('软盘镜像 %s：%d 字节（内核 %d / 内存盘 %d）' % (imgp, len(img), len(kernel), len(ramdisk)))
 
     hdr_cd = mk_hdr(0, 2048, len(kernel), len(ramdisk))
     payload_cd = stage2 + hdr_cd + pad_to(kernel, 2048) + pad_to(ramdisk, 2048)

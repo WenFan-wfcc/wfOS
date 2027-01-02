@@ -1,24 +1,23 @@
-wfOS x64 2.2 最终镜像（HDA 版）
+wfOS x64 2.2 开发线镜像（2027-01-03 构建）
 
 文件：wfos-x64.iso
-大小：2,799,616 B
-sha256：c50b5f4a0e7ff824c26ddb7ed859ba8fdb5f5ac0a313faeaca31a79bcb12f5d5
-kernel.bin：576,304 B
-对应源码：GitHub WenFan-wfcc/wfOS main 1cd54c4
-启动：BIOS（SeaBIOS）或 UEFI（OVMF）+ q35；QEMU 11.1.0 实测。
+大小：2,934,784 B
+sha256：7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160
+kernel.bin：625,648 B，sha256 28180faa24132bfaa4a8c8567582acc0ab4826d2800043eff49a2b6f921ebbfe
+对应源码：GitHub WenFan-wfcc/wfOS main（579cfbb 及之后；见仓库 git log）
+启动：BIOS（SeaBIOS）或 UEFI（OVMF，需 owner 签名 image.sig）；QEMU 7.2.22 实测。
 
-签名：
-  - 内核/内存盘由 image.sig 清单签名，UEFI 引导器启动时用 owner 公钥验签（通过则内核日志 [boot] uefi_verified=1）。
-  - WFA、驱动清单、商店目录均由 owner 私钥签名。
-  - BIOS 路径未验签（[boot] uefi_verified=0）。
-
-本版新增：
-  - Intel HDA 音频驱动（CORB/RIRB + BDL DMA），启动播放 0.6s 三音提示音（660/880/1320 Hz）；
-    QEMU 用 -audiodev wav + -device intel-hda + -device hda-output 录制验证，WAV 非静音。
-  - 驱动清单内置 8 项 / 规划 2 项（WiFi、GPU）。
+本版新增/已实测要点（详见 ../docs/2.2-交付与边界.md）：
+  - xHCI 根端口 HID 键鼠 + 环队列 Link TRB 回绕；UHCI Hub 回归；
+  - WFS 内存盘可写 + 配置盘用户文本文件持久化（note.txt、用户区 8×32KB）；
+  - WFO wfo://live 在线拉取 + 真实 Cloudflare TLS 证书链/通配符 SAN 修复；
+  - WFA 第 6 暂存槽（5 主槽全满更新先写新槽再擦旧槽）；
+  - HDA 音量/静音持久化（LBA4/5 双副本）；可选 shell 安装状态持久化（LBA6/7）；
+  - 可选命令行 wls/wnew/wcat/wrm 界面实测与输入即时重绘；
+  - BIOS 路径默认告警；WFOS_REQUIRE_UEFI=1 可拒绝未验签 BIOS 路径。
 
 边界：
-  - 官网软件（微信/QQ/WPS/钉钉/抖音）仅登记官方来源，未适配、当前不能运行。
-  - 完整驱动框架、xHCI/EHCI、WiFi/GPU、WFS 可写、BIOS 路径验签仍未完成。
-  - HDA 仅支持 QEMU hda-output codec 拓扑；固定 48k/16-bit/立体声单次提示音，无通用 PCM 播放/录音/音量/中断接口。
-  - 完整说明见 ../docs/2.2-交付与边界.md；检查清单见 ../CHECKLIST.md。
+  - 微信/QQ/WPS/钉钉/抖音仍不能运行（仅实载记录抖音下载器失败点）。
+  - 无 EHCI、xHCI Hub/热插拔/USB3；HDA 无录音/实际中断/通用 codec；BIOS 无镜像验签/TPM/Secure Boot。
+  - WFS 用户文件仅 ASCII 文本 ≤32KB/最多8个；配置盘裸扇区无全盘事务/加密签名；可选 shell 仅安装位图持久化。
+  - 默认允许未验签 BIOS；真实硬件/VMware 未验证。

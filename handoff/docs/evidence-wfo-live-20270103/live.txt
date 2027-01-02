@@ -1,0 +1,6 @@
+wfOS WFO 在线拉取成功
+来源: https://pay.mcwfcc.win/wfos/live.txt
+时间: 2027-01-02
+页面: 自研 HTML 子集解析 + 动态文本拉取
+通道: wfOS 内置 TLS 客户端 + e1000 网卡
+状态: 远端文本已在 wfo://live 渲染

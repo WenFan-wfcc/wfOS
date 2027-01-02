@@ -9,12 +9,20 @@ const LINK: u32 = 0x001A_6FE0;
 const CARD: u32 = 0x00F7_FAFD;
 const BAR: u32 = 0x001A_6FE0;
 
-const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a>";
+const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a><a href=\"status\">→ wfOS 2.2 现状与支持</a><a href=\"live\">→ wfo://live 在线拉取</a>";
 const P1: &str = "<h1>引擎理念</h1><p>WFO 的代码全部自研，排版模型参考了主流引擎公开的设计思路。</p><row a=\"文档流\" b=\"参考 Blink：块级与行内两类盒\"/><row a=\"样式继承\" b=\"参考 Gecko：父样式向下继承\"/><row a=\"增量重排\" b=\"参考 WebKit：脏区域优先重排\"/><row a=\"分段布局\" b=\"参考 Servo：布局可分段并行\"/><row a=\"自有实现\" b=\"解析器与绘制器为自写代码\"/><row a=\"属性化标签\" b=\"row 卡片由属性生成\"/><h2>边界</h2><p>当前支持标题、段落、卡片、链接、分隔线与滚动，脚本与外部样式表尚未接入。</p><a href=\"start\">→ 返回首页</a>";
+const P3: &str = "<h1>wfOS 2.2 现状与支持</h1><p>以下只列实际已验证能力与边界，未完成项不写成已支持。</p><row a=\"已完成\" b=\"配置盘 v3/WFA、NVMe、UHCI Hub、HDA 提示音、UEFI 验签、xHCI 键鼠、WFS 内存盘可写、用户文件持久化\"/><row a=\"第一方应用\" b=\"计算器、记事本（WFS note.txt + 配置盘 LBA1/2 双副本持久化）\"/><row a=\"未完成\" b=\"微信/QQ/WPS/钉钉/抖音未适配、EHCI、BIOS 验签\"/><h2>支持</h2><p>爱发电 wfccpan：ifdian.net/a/wfccpan · B 站：space.bilibili.com/3546867283528001</p><row a=\"下载/源码\" b=\"64.176.222.138 · github.com/WenFan-wfcc/wfOS\"/><a href=\"start\">→ 返回首页</a>";
 const P2: &str = "<h1>Windows 软件兼容层</h1><p>系统内置 PE 加载器，可直接运行真实的 Win32 / Win64 程序。</p><row a=\"PE32 / PE64\" b=\"已支持，含重定位与导入表\"/><row a=\"系统库桩\" b=\"143 项，覆盖 kernel32 等\"/><row a=\"注册表\" b=\"26 条 Win10 同代键值\"/><row a=\"浏览器方案\" b=\"兼容层直跑 Windows 版\"/><h2>当前卷内的 PE 程序</h2><exe/><a href=\"run\">→ 通过兼容层启动</a><a href=\"start\">→ 返回首页</a>";
 
-const PAGES: [&str; 3] = [P0, P1, P2];
-const ADDRS: [&str; 3] = ["wfo://start", "wfo://engines", "wfo://compat"];
+const P4: &str = "<h1>在线拉取</h1><p>尚未拉取远端内容。按 Enter 或点击下面链接通过 HTTPS 获取文本。</p><a href=\"live\">→ 立即拉取</a><a href=\"start\">→ 返回首页</a>";
+const PAGES: [&str; 5] = [P0, P1, P2, P3, P4];
+const ADDRS: [&str; 5] = ["wfo://start", "wfo://engines", "wfo://compat", "wfo://status", "wfo://live"];
+
+static mut LIVE_BUF: [u8; 1024] = [0; 1024];
+static mut LIVE_PAGE: [u8; 3072] = [0; 3072];
+static mut LIVE_PLEN: usize = 0;
+static mut LIVE_STATE: u8 = 0;
+static mut LIVE_N: usize = 0;
 
 const LK0: Lk = Lk { id: 0, x: 0, y: 0, w: 0, h: 0 };
 
@@ -80,8 +88,100 @@ fn link_id(h: &str) -> u8 {
         "start" => 0,
         "engines" => 1,
         "compat" => 2,
-        "run" => 3,
-        _ => 4,
+        "status" => 3,
+        "live" => 4,
+        "run" => 5,
+        _ => 6,
+    }
+}
+
+fn next_focus(cur: usize, n: usize) -> usize {
+    if n == 0 { 0 } else { (cur + 1) % n }
+}
+
+fn nav_to(id: usize) {
+    unsafe {
+        if HP + 1 < 12 {
+            HIST[HP] = CUR as u8;
+            HP += 1;
+            HIST[HP] = id as u8;
+        } else {
+            let mut i = 1usize;
+            while i < 12 {
+                HIST[i - 1] = HIST[i];
+                i += 1;
+            }
+            HP = 11;
+            HIST[11] = id as u8;
+        }
+        HN = HP + 1;
+        CUR = id;
+        SCROLL = 0;
+        FOC = 0;
+        if id == 4 {
+            fetch_live();
+        }
+    }
+}
+
+fn put_str(dst: &mut [u8; 3072], pos: &mut usize, s: &str) {
+    let b = s.as_bytes();
+    let n = b.len().min(dst.len().saturating_sub(*pos));
+    dst[*pos..*pos + n].copy_from_slice(&b[..n]);
+    *pos += n;
+}
+
+fn put_escaped(dst: &mut [u8; 3072], pos: &mut usize, b: &[u8]) {
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        let add: &[u8] = match c {
+            b'<' => b"[",
+            b'>' => b"]",
+            b'&' => b"+",
+            _ => &b[i..i + 1],
+        };
+        let n = add.len().min(dst.len().saturating_sub(*pos));
+        dst[*pos..*pos + n].copy_from_slice(&add[..n]);
+        *pos += n;
+        i += 1;
+    }
+}
+
+fn fetch_live() {
+    let mut raw = [0u8; 1024];
+    let n = crate::cloud::fetch_at("pay.mcwfcc.win", 443, "/wfos/live.txt", &mut raw);
+    crate::desktop::slog("[wfo] live fetch=");
+    crate::desktop::slogu(n as u64);
+    crate::desktop::slog("\n");
+    unsafe {
+        LIVE_N = n;
+        LIVE_PLEN = 0;
+        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<h1>在线拉取 · wfo://live</h1>");
+        if n == 0 {
+            LIVE_STATE = 2;
+            put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<row a=\"状态\" b=\"拉取失败：无法连接远端或网络未就绪\"/><p>来源：pay.mcwfcc.win/wfos/live.txt（HTTPS 443）。请确认联网后重试。</p>");
+        } else {
+            LIVE_STATE = 1;
+            put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<row a=\"来源\" b=\"pay.mcwfcc.win/wfos/live.txt\"/><row a=\"传输\" b=\"HTTPS + 内置 TLS 客户端\"/><row a=\"长度\" b=\"已接收文本\"/>");
+            let mut start = 0usize;
+            let mut i = 0usize;
+            while i <= n {
+                if i == n || raw[i] == b'\n' {
+                    if i > start {
+                        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<p>");
+                        let mut j = start;
+                        while j < i && raw[j] == b'\r' { j += 1; }
+                        put_escaped(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), &raw[j..i]);
+                        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "</p>");
+                    }
+                    start = i + 1;
+                }
+                i += 1;
+            }
+        }
+        put_str(&mut *(&raw mut LIVE_PAGE), &mut *(&raw mut LIVE_PLEN), "<a href=\"live\">→ 重新拉取</a><a href=\"start\">→ 返回首页</a>");
+        LIVE_STATE |= 0x80;
     }
 }
 
@@ -202,30 +302,47 @@ impl<'a> Ctx<'a> {
     fn card(&mut self, a: &str, b: &str) {
         self.nl();
         self.cy += 2;
-        let h = 26;
+        let pad = 5i32;
+        let lh = 16i32;
+        let maxw = (self.w - 20).max(40);
+        // 先计算 b 在整行宽度下需要几行（不再在中点硬截断）
+        let mut lines = 1i32;
+        let mut lw = 0i32;
+        for ch in b.chars() {
+            let adv = font::advance(ch as u32);
+            if lw > 0 && lw + adv > maxw {
+                lines += 1;
+                lw = 0;
+            }
+            lw += adv;
+        }
+        let h = pad + 14 + lines * lh + pad - 2;
         if self.cy >= self.ytop - h && self.cy + h <= self.ybot {
             self.g.round(self.x, self.cy, self.w, h, 6, CARD);
-            self.g.text(self.x + 10, self.cy + 5, a, INK);
-            let bx = self.x + self.w / 2 - 8;
-            let room = self.x + self.w - 14 - bx;
-            let mut cut = 0;
-            let mut acc = 0;
-            for ch in b.chars() {
+            self.g.text(self.x + 10, self.cy + pad, a, INK);
+            let mut by = self.cy + pad + 17;
+            let mut start = 0usize;
+            let mut xw = 0i32;
+            for (i, ch) in b.char_indices() {
                 let adv = font::advance(ch as u32);
-                if acc + adv > room {
-                    break;
+                if xw > 0 && xw + adv > maxw {
+                    self.g.text(self.x + 10, by, &b[start..i], SUB);
+                    by += lh;
+                    start = i;
+                    xw = 0;
                 }
-                acc += adv;
-                cut += ch.len_utf8();
+                xw += adv;
             }
-            self.g.text(bx, self.cy + 5, &b[..cut], SUB);
+            if start < b.len() {
+                self.g.text(self.x + 10, by, &b[start..], SUB);
+            }
         }
         self.cy += h + 3;
         self.cx = self.x;
     }
 }
 
-fn render(g: &Screen, page: &'static str, x: i32, y: i32, w: i32, ymax: i32) {
+fn render(g: &Screen, page: &str, x: i32, y: i32, w: i32, ymax: i32) {
     unsafe {
         LN = 0;
     }
@@ -335,7 +452,18 @@ fn render(g: &Screen, page: &'static str, x: i32, y: i32, w: i32, ymax: i32) {
 pub fn page(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     g.rect(x, y, w, h, 0x00FF_FFFF);
     let ymax = y + h;
-    let pg = unsafe { PAGES[CUR] };
+    let cur = unsafe { CUR };
+    let pg = if cur == 4 {
+        unsafe {
+            if LIVE_STATE & 0x80 != 0 {
+                core::str::from_utf8(&LIVE_PAGE[..LIVE_PLEN]).unwrap_or(P4)
+            } else {
+                P4
+            }
+        }
+    } else {
+        unsafe { PAGES[cur] }
+    };
     render(g, pg, x + 16, y + 10, w - 36, ymax - 6);
     unsafe {
         let maxs = (BOTTOM - ymax + 12).max(0);
@@ -365,6 +493,7 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
                     HP -= 1;
                     CUR = HIST[HP] as usize;
                     SCROLL = 0;
+                    FOC = 0;
                 }
             }
             return true;
@@ -375,12 +504,18 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
                     HP += 1;
                     CUR = HIST[HP] as usize;
                     SCROLL = 0;
+                    FOC = 0;
                 }
             }
             return true;
         }
         if mx >= x + 78 && mx < x + 102 {
-            unsafe { SCROLL = 0 };
+            unsafe {
+                SCROLL = 0;
+                if CUR == 4 {
+                    fetch_live();
+                }
+            }
             return true;
         }
         return false;
@@ -397,23 +532,14 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
         }
     }
     if hit_id != 255 {
-        if hit_id == 3 {
+        if hit_id == 5 {
             launch();
             return true;
         }
-        if hit_id == 4 {
+        if hit_id == 6 {
             return true;
         }
-        unsafe {
-            HIST[HP] = CUR as u8;
-            if HP + 1 < 12 {
-                HP += 1;
-                HIST[HP] = hit_id;
-                HN = HP + 1;
-            }
-            CUR = hit_id as usize;
-            SCROLL = 0;
-        }
+        nav_to(hit_id as usize);
         return true;
     }
     let top = y + 120;
@@ -431,36 +557,29 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
 }
 
 fn activate(id: u8) -> bool {
-    if id == 3 {
+    if id == 5 {
         launch();
         return true;
     }
-    if id > 2 {
+    if id > 4 {
         return true;
     }
-    unsafe {
-        HIST[HP] = CUR as u8;
-        if HP + 1 < 12 {
-            HP += 1;
-            HIST[HP] = id;
-            HN = HP + 1;
-        }
-        CUR = id as usize;
-        SCROLL = 0;
-        FOC = 0;
-    }
+    nav_to(id as usize);
     true
 }
 
 pub fn key(k: u8) -> bool {
     match k {
         1 => {
-            unsafe { FOC = (FOC + 1) % 8 };
+            unsafe { FOC = next_focus(FOC, LN) };
             true
         }
         2 => {
             let mut id = 255u8;
             unsafe {
+                if LN > 0 && FOC >= LN {
+                    FOC = 0;
+                }
                 if FOC < LN {
                     id = LKS[FOC].id;
                 }
@@ -484,6 +603,15 @@ pub fn key(k: u8) -> bool {
         }
         6 => {
             unsafe { SCROLL += 168 };
+            true
+        }
+        7 => {
+            unsafe {
+                SCROLL = 0;
+                if CUR == 4 {
+                    fetch_live();
+                }
+            }
             true
         }
         _ => false,
@@ -520,20 +648,25 @@ pub fn selftest() -> (usize, usize) {
     } else {
         bad += 1;
     }
-    if link_id("engines") == 1 && link_id("../etc/passwd") == 4 && link_id("") == 4 {
+    if link_id("engines") == 1 && link_id("status") == 3 && link_id("live") == 4 && link_id("run") == 5 && link_id("../etc/passwd") == 6 && link_id("") == 6 {
         pass += 1;
     } else {
         bad += 1;
     }
     let mut i = 0;
     let mut ok = true;
-    while i < 3 {
+    while i < PAGES.len() {
         if !PAGES[i].starts_with("<h1>") || PAGES[i].len() > 1400 {
             ok = false;
         }
         i += 1;
     }
     if ok {
+        pass += 1;
+    } else {
+        bad += 1;
+    }
+    if next_focus(0, 0) == 0 && next_focus(7, 12) == 8 && next_focus(11, 12) == 0 && next_focus(0, 3) == 1 {
         pass += 1;
     } else {
         bad += 1;
@@ -561,6 +694,11 @@ pub fn selftest() -> (usize, usize) {
         bad += 1;
     }
     if unsafe { ADDRS[CUR] }.starts_with("wfo://") {
+        pass += 1;
+    } else {
+        bad += 1;
+    }
+    if link_id("live") == 4 && ADDRS.len() == 5 && ADDRS[4] == "wfo://live" && P4.contains("live") {
         pass += 1;
     } else {
         bad += 1;

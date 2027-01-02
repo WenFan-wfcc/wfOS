@@ -33,6 +33,7 @@ mod ata;
 mod ahci;
 mod nvme;
 mod uhci;
+mod xhci;
 mod hda;
 mod inst;
 mod sec;
@@ -48,6 +49,11 @@ mod pinyin;
 mod wfa;
 
 use core::panic::PanicInfo;
+
+#[cfg(wfos_require_uefi)]
+const REQUIRE_UEFI: bool = true;
+#[cfg(not(wfos_require_uefi))]
+const REQUIRE_UEFI: bool = false;
 
 core::arch::global_asm!(include_str!("entry.asm"));
 
@@ -154,6 +160,29 @@ fn probe_disk() {
             return;
         }
     };
+    // 配置盘自动排除：带 WFCFG 魔数，或全零且 ≤4096 扇区的小盘，不列为安装候选。
+    let mut b0 = [0u8; 512];
+    let mut blank = ata::read(&d, 0, &mut b0);
+    if blank {
+        let mut i = 0usize;
+        while i < 512 {
+            if b0[i] != 0 { blank = false; break; }
+            i += 1;
+        }
+    }
+    let is_cfg = &b0[0..8] == b"WFCFG001" || (blank && d.sectors > 0 && d.sectors <= 4096);
+    if is_cfg {
+        console::puts("[disk] kind=");
+        console::puts(match d.kind {
+            ata::Kind::Sata => "sata",
+            ata::Kind::Nvme => "nvme",
+            _ => "ide",
+        });
+        console::puts(" sectors=");
+        put_num(d.sectors);
+        console::puts(" config-disk excluded from installer\n");
+        return;
+    }
     let lay = ata::layout(&d);
     unsafe {
         DISK_N = 1;
@@ -215,6 +244,16 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     console::puts(" pitch ");
     put_num(b.pitch as u64);
     console::puts("\n\n");
+    {
+        let uefi_ok = b.magic == 0x3446_4857 && b.verified != 0;
+        if REQUIRE_UEFI && !uefi_ok {
+            console::puts_color("[boot] policy=require-uefi: BIOS/unsigned image path refused\n", 0x00FF6060);
+            halt();
+        }
+        if !REQUIRE_UEFI && !uefi_ok {
+            console::puts_color("[boot] policy=allow-unsigned-bios (BIOS path has no image signature)\n", 0x00FFC860);
+        }
+    }
     unsafe {
         KERNEL_LEN = b.kernel_bytes as usize;
         RAM_LEN = b.ramdisk_bytes as usize;
@@ -235,6 +274,8 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     }
     probe_disk();
     persist::load();
+    persist::opt_load();
+    sh::restore_mask(persist::opt_mask());
     {
         desktop::slog("[pkg] stored=");
         desktop::slogu(persist::pkg_count() as u64);
@@ -260,6 +301,15 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     console::puts(" size ");
     put_num(unsafe { RAM_LEN } as u64);
     console::puts("\n");
+    {
+        let (p, f) = w.write_selftest();
+        console::puts("[wfs] write ");
+        put_num(p as u64);
+        console::puts(" PASS / ");
+        put_num(f as u64);
+        console::puts(" FAIL\n");
+    }
+    persist::uf_init();
     inst::boot_hook();
     w.list(|ino, nm| {
         console::puts("  file ");
@@ -389,6 +439,7 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     unsafe { net::init() };
     {
         uhci::init();
+        xhci::init();
         let (k, m) = uhci::hid_present();
         desktop::slog("[uhci] kbd=");
         desktop::slogu(k as u64);
@@ -480,7 +531,7 @@ fn load_wfx(name: &str) -> Option<(u64, u64)> {
     }
     let entry = u64::from_le_bytes(stage[8..16].try_into().ok()?);
     let mem = u64::from_le_bytes(stage[16..24].try_into().ok()?);
-    if mem > 0x40_0000 {
+    if mem > 0x80_0000 {
         return None;
     }
     unsafe {

@@ -37,10 +37,21 @@ def main():
         b'RAMDISK WFS': open(os.path.join(out, 'ramdisk.wfs'), 'rb').read(),
         b'IMAGE   SIG': open(os.path.join(out, 'image.sig'), 'rb').read(),
     }
-    fatsz = 3
     rootsec = ROOT_ENT * 32 // SEC
+    # 动态计算 FAT12 大小/总扇区，支持大内存盘（如官方安装器测试）
+    need_clusters = 3
+    for blob in files.values():
+        need_clusters += max(1, (len(blob) + SEC * SPC - 1) // (SEC * SPC))
+    fatsz = 1
+    while True:
+        data0 = 1 + 2 * fatsz + rootsec
+        total0 = data0 + need_clusters * SPC
+        if ((need_clusters + 2) * 3 + 1) // 2 <= fatsz * SEC:
+            break
+        fatsz += 1
+    total_sec = max(TOTAL, total0)
     data = 1 + 2 * fatsz + rootsec
-    clusters = (TOTAL - data) // SPC
+    clusters = (total_sec - data) // SPC
     if clusters + 2 > 4080:
         sys.exit('FAT12 簇数超限')
 
@@ -66,7 +77,7 @@ def main():
     def cluster_off(c):
         return (data + (c - 2) * SPC) * SEC
 
-    img = bytearray(TOTAL * SEC)
+    img = bytearray(total_sec * SEC)
     bs = bytearray(SEC)
     bs[0:3] = b'\xEB\x3C\x90'
     bs[3:11] = b'WFOSEFI '
@@ -75,7 +86,7 @@ def main():
     struct.pack_into('<H', bs, 14, 1)
     bs[16] = 2
     struct.pack_into('<H', bs, 17, ROOT_ENT)
-    struct.pack_into('<H', bs, 19, TOTAL)
+    struct.pack_into('<H', bs, 19, total_sec)
     bs[21] = 0xF8
     struct.pack_into('<H', bs, 22, fatsz)
     struct.pack_into('<H', bs, 24, 32)

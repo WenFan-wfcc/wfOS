@@ -1,0 +1,165 @@
+WenFan OS bootloader (c) 2026 WenFan_wfcc
+vbe fb=FD000000 pitch=00002800 res=00000A00x00000640
+kernel sectors=00000131 ramdisk sectors=00000040
+load
+ercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercercdercercercercercercercercdenter long mode
+SZWenFan OS  (c) 2026 WenFan_wfcc
+kernel: long mode, 4GiB identity map, PML4 user window
+display: 2560x1600x32 pitch 10240
+
+[mem] e820 n=7 usable_top=201187328 map_top=4294967296
+[mem] 物理内存 ≈ 191 MB，可用页 28126
+[mem] 低于 256MB：自动启用低配渲染
+[ahci] no controller
+[disk] kind=ide sectors=2048 config-disk excluded from installer
+[ahci] no controller
+[cfg] mouse speed=1.0× natural=0 lines=3 ripple=1
+[cfg] v3 loaded setup=1 wp=0 names=0 mac=0 wfa=0 user=wfos
+[pkg] stored=0
+wfs: volume mounted at 0x0000000002100000 size 131072
+[wfs] write 3 PASS / 0 FAIL
+[uf] loaded files=0 gen=0
+  file hello.wfx inode 2
+  file pehost.wfx inode 3
+  file attack.wfx inode 4
+  file demo.exe inode 5
+  file demo32.exe inode 6
+  file readme.txt inode 7
+  file font.ttf inode 8
+  file cloud.cfg inode 9
+  file 文凡聊天-1.0.0.wfa inode 10
+
+[mem] 内核镜像末尾 0x0000000000259000  内核文件 623168 B  内存盘 0x0000000002100000  页表 0x0000000002000000
+
+[crypto] sha256 PASS
+[crypto] hmac   PASS
+[crypto] aes128 PASS
+[crypto] gcm    PASS
+[crypto] x25519 PASS
+[crypto] femul  PASS
+[crypto] feinv  PASS
+[crypto] x25519b PASS
+[tls] rsa    PASS
+[tls] cert   PASS
+[tls] san    PASS
+[tls] chain  PASS
+[tls] record PASS
+[sec] 内核映射 U=0 PASS
+[sec] 用户窗口 U=1 PASS
+[sec] WFS 非法 inode 拦截 PASS
+[sec] WFS 错位魔数拒绝 PASS
+[sec] PNG 畸形输入拒绝 PASS
+[sec] TLS 空证书链拒绝 PASS
+[sec] 导出名大小写/未知符号 PASS
+[sec] WFS 目录项长度上限 PASS
+[sec] WFO 引擎畸形输入 PASS
+[sec] 注册表 越界键拒绝 PASS
+[sec] 注册表 值一致性 PASS
+[sec] 路径穿越拒绝 PASS
+[sec] 合计 12 PASS / 0 FAIL
+
+[reg] 6 PASS / 0 FAIL
+[ec] P256 OK
+0
+[chat] 7 PASS / 0 FAIL
+[wfa] 3 PASS / 0 FAIL
+[drv] builtin=8 planned=2 owner_sig=1
+[boot] uefi_verified=0
+[catalog] builtin=9 wfa=1 official=5 owner_sig=1
+[pci] devices=6
+[acpi] tables=4 xsdt=0 lapic=1 ioapic=1 iso=5 hpet=1 mcfg=0
+[pe] 6 PASS / 0 FAIL
+[xhci] controller found
+[xhci] caplen=0x0000000000000040
+[xhci] maxports=0x0000000000000008
+[xhci] maxslots=0x0000000000000020
+[xhci] csz=0x0000000000000000
+[xhci] port seen=0x0000000500020ee1
+[xhci] port reset=0x0000050300000e03
+[xhci] device maxp0=0x0000000000000040
+[xhci] device slot=0000000000000001 port=0000000000000005 proto=0000000000000001 ep=0000000000000001 maxp=0000000000000008
+[xhci] port seen=0x0000000600020ee1
+[xhci] port reset=0x0000060300000e03
+[xhci] device maxp0=0x0000000000000040
+[xhci] device slot=0000000000000002 port=0000000000000006 proto=0000000000000002 ep=0000000000000001 maxp=0000000000000004
+[xhci] init done
+[uhci] kbd=1 mouse=1
+[hda] ready=0
+[drv] bound=1 pci=6
+[kernel] run hello.wfx
+  loaded mem=4096 entry=0x0000008000000020
+[hello] ring3 user process on wfOS x64
+[hello] framebuffer 2560x1600
+[hello] exit
+  exit ok
+
+[kernel] run pehost.wfx
+  loaded mem=4206592 entry=0x0000008000002180
+[pehost] wfOS Win32/Win64 兼容层 (c) 2026 WenFan_wfcc
+[pehost] 读取 demo32.exe 1536 字节
+[pehost] machine=0x000000000000014c sections=2
+[pehost] PE32：image_base=0x0000000000400000 size=0x0000000000003000 entry=+0x0000000000001000
+[pehost]  节 va=0x0000000000001000 raw=0x0000000000000200
+[pehost]  节 va=0x0000000000002000 raw=0x0000000000000200
+[pehost]  导入模块: kernel32.dll
+[pehost]    WriteFile -> 32 位桩
+[pehost]    ExitProcess -> 32 位桩
+[pehost] 切换到 32 位兼容模式运行 PE32 …
+Hello from a real Win32 PE running on wfOS x64
+kernel32!WriteFile -> 32-bit thunk -> wfOS syscall
+[pehost] PE32 退出，返回码 0
+[pehost] 32 位演示完成，接着跑 64 位
+[pehost] 读取 demo.exe 1536 字节
+[pehost] machine=0x0000000000008664 sections=2
+[pehost] PE32+：image_base=0x0000008000100000 size=0x0000000000003000 entry=+0x0000000000001000
+[pehost]  节 va=0x0000000000001000 vsize=0x00000000000000ab raw=0x0000000000000200
+[pehost]  节 va=0x0000000000002000 vsize=0x0000000000000200 raw=0x0000000000000200
+[pehost]  导入模块: kernel32.dll
+[pehost]    WriteFile -> shim
+[pehost]    ExitProcess -> shim
+[pehost] 跳转到 PE 入口 …
+Hello from a real Win64 PE running on wfOS x64
+kernel32!WriteFile -> wfOS syscall -> console
+[pehost] PE 调用 ExitProcess
+  exit ok
+
+[kernel] run attack.wfx
+  loaded mem=4096 entry=0x0000008000000020
+[attack] probe kernel 0x10000 from ring3
+U  exit ok
+
+[sec] 用户态越权访问已被隔离，系统继续运行
+
+[kernel] desktop
+[mouse] intellimouse=1 id=3
+[note] empty
+[inst] disk_n=0 inst=0
+[uhci] key report mod=00 keys=29,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[uhci] key report mod=00 keys=04,00,00
+[uhci] key report mod=00 keys=00,00,00
+[xhci] evt wrap
+[xhci] evt wrap
+[xhci] ring wrap
+[xhci] evt wrap
+12

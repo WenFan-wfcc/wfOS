@@ -48,6 +48,8 @@ static mut CORB_WP: u32 = 0;
 static mut RIRB_RP: u32 = 0;
 static mut SD_BASE: u32 = 0;
 static mut READY: bool = false;
+static mut VOLUME: u8 = 4;
+static mut MUTE: bool = false;
 
 fn outl(p: u16, v: u32) {
     unsafe { core::arch::asm!("out dx, eax", in("dx") p, in("eax") v, options(nostack, preserves_flags)) }
@@ -196,6 +198,105 @@ fn sine8(i: usize) -> i32 {
     if neg { -v } else { v }
 }
 
+fn apply_amp() {
+    unsafe {
+        let lvl = VOLUME.min(4) as usize;
+        let gains = [0x10u32, 0x20, 0x30, 0x3A, 0x4A];
+        let g = gains[lvl];
+        let payload = 0xB000u32 | (if MUTE { 0x80 } else { 0 }) | g;
+        let _ = verb((2 << 20) | (0x3 << 16) | payload);
+        loghex("amp payload", payload);
+    }
+}
+
+pub fn set_volume(level: u8) {
+    unsafe {
+        VOLUME = level.min(4);
+        apply_amp();
+        crate::persist::audio_save();
+    }
+}
+
+/// 从配置盘恢复音量/静音（hda::init 调用 apply_amp/提示音前调用；避免反向保存）
+pub fn restore_settings(vol: u8, mute: bool) {
+    unsafe {
+        VOLUME = vol.min(4);
+        MUTE = mute;
+        if READY {
+            apply_amp();
+        }
+    }
+}
+
+pub fn volume() -> u8 { unsafe { VOLUME } }
+pub fn mute() -> bool { unsafe { MUTE } }
+
+pub fn volume_up() -> bool {
+    unsafe {
+        if VOLUME < 4 {
+            VOLUME += 1;
+            apply_amp();
+            crate::persist::audio_save();
+            true
+        } else {
+            false
+        }
+    }
+}
+pub fn volume_down() -> bool {
+    unsafe {
+        if VOLUME > 0 {
+            VOLUME -= 1;
+            apply_amp();
+            crate::persist::audio_save();
+            true
+        } else {
+            false
+        }
+    }
+}
+pub fn toggle_mute() -> bool {
+    unsafe {
+        MUTE = !MUTE;
+        apply_amp();
+        crate::persist::audio_save();
+        MUTE
+    }
+}
+
+fn start_chime() {
+    unsafe {
+        let sd = SD_BASE;
+        if sd == 0 {
+            return;
+        }
+        w32(sd + SD_CTL, 0);
+        delay_ms(2);
+        w32(sd + SD_CBL, CHIME_LEN as u32);
+        w16(sd + SD_LVI, (BDL_N - 1) as u16);
+        w16(sd + SD_FORMAT, 0x0011);
+        w32(sd + SD_BDLPL, addr_of_mut!(BDL) as u32);
+        w32(sd + SD_BDLPU, 0);
+        fence(Ordering::SeqCst);
+        w32(sd + SD_CTL, (1 << 20) | 0x2);
+        delay_ms(720);
+        let lpib = r32(sd + SD_LPIB);
+        w32(sd + SD_CTL, 0);
+        loghex("chime done lpib", lpib);
+    }
+}
+
+pub fn play_chime() -> bool {
+    unsafe {
+        if !READY || SD_BASE == 0 {
+            return false;
+        }
+        log("chime replay");
+        start_chime();
+        true
+    }
+}
+
 pub fn init() {
     unsafe {
         if READY {
@@ -275,8 +376,10 @@ pub fn init() {
         set_codec_power(1);
         set_codec_power(2);
         set_codec_power(3);
-        // DAC 输出音量最大（0x4A），不静音
-        let _ = verb((2 << 20) | (0x3 << 16) | 0xB04A);
+        // 先恢复配置盘中的音量/静音（若存在），再应用到 DAC；首次启动保持默认 5/5 未静音
+        let _ = crate::persist::audio_load();
+        // DAC 输出音量/静音应用
+        apply_amp();
         // 引脚输出使能
         let _ = verb((3 << 20) | (0x707 << 8) | 0x40);
         // 48kHz / 16-bit / 立体声
@@ -319,15 +422,10 @@ pub fn init() {
         w32(sd + SD_BDLPL, bdl);
         w32(sd + SD_BDLPU, 0);
         fence(Ordering::SeqCst);
-        // 启动：stream tag 1 | RUN
-        w32(sd + SD_CTL, (1 << 20) | 0x2);
         READY = true;
         crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_HDA);
         log("chime started (48k/16/s2, tag=1)");
-        delay_ms(720);
-        let lpib = r32(sd + SD_LPIB);
-        w32(sd + SD_CTL, 0); // 停止
-        loghex("chime done lpib", lpib);
+        start_chime();
     }
 }
 

@@ -1,42 +1,36 @@
-# 当前状态（2027-01-02，2.2 开发线）
+# 当前状态（2027-01-03，2.2 开发线）
 
 **权威结论：目标未全部完成。** 逐项“已实测 / 未做”以 `docs/2.2-交付与边界.md` 为准；本文件给出权威数字与已完成清单。
 
 ## 权威数字
 
-- main：`1cd54c4`（GitHub `WenFan-wfcc/wfOS`，已推送；本包为源码快照）。
-- 最终 ISO：`dist/wfos-x64.iso`，2,799,616 B，sha256 `c50b5f4a0e7ff824c26ddb7ed859ba8fdb5f5ac0a313faeaca31a79bcb12f5d5`（即 `M:\WFOS\wfos-hda.iso`）。
-- kernel.bin：576,304 B；WFS 内存盘：131,072 B（128 块×1024B）；`image.sig`：485 B。
-- 内核装载 `0x100000`；页表 `0x2000000` 起 24 KB；内存盘 `0x2100000`；页池 `0x5000000` 起；`.bigbss` `0xE00000`。
-- 显示：BIOS/QEMU SeaBIOS 2560×1600，QEMU OVMF 2048×2048；桌面双缓冲默认开启。
+- main：`579cfbb` 之后最新提交（GitHub `WenFan-wfcc/wfOS`，已推送；本包为源码快照）。
+- 最终 ISO：`dist/wfos-x64.iso`，2,934,784 B，sha256 `7ad4e1378aaecebcb2ef99315a72ee8fde1143a212aebc4b48d370024d234160`。
+- kernel.bin：625,648 B，sha256 `28180faa24132bfaa4a8c8567582acc0ab4826d2800043eff49a2b6f921ebbfe`；WFS 内存盘：131,072 B（128 块×1024B）。
+- 内核装载 `0x100000`；页表 `0x2000000`；内存盘 `0x2100000`；页池 `0x5000000` 起；`.bigbss` `0xE00000`。
+- 显示：SeaBIOS 2560×1600（QEMU -vga std 默认），OVMF 自动最大 32bpp；桌面双缓冲默认开启。
 - 内置驱动 8 项 / 规划 2 项（WiFi、GPU）：`[drv] builtin=8 planned=2 owner_sig=1`。
 - 商店目录 9 内置 / 1 WFA / 5 官网源：`[catalog] builtin=9 wfa=1 official=5 owner_sig=1`。
-- 测试环境：QEMU 11.1.0 / SeaBIOS + OVMF / TCG（早期记录中的 7.2.22 已过时）。
+- 测试环境：QEMU 7.2.22 / SeaBIOS + OVMF / TCG。
 
-## 已完成且已实测（2027-01-02）
+## 已完成且已实测（截至 2027-01-03）
 
-- **持久化**：配置盘 v3（鼠标四项/首次设置/壁纸/任务栏名称/苹果模式/用户名/最多 5 条 WFA 登记）+ WFA 包体槽（5×64KB，写后回读校验/恢复/卸载擦除）；NVMe 配置盘读写与重启恢复；商店空盘安装→重启→已安装→无包体 ISO 从磁盘恢复并修复→卸载擦除。
-- **输入**：PS/2 键鼠；UHCI + HID boot 键鼠（直连与 USB Hub 级联，Hub 最多两级）；USB 鼠标移动/双击、键盘 Win+Q 搜索输入实测；无 USB 时 PS/2 回退。
-- **存储/驱动**：ATA/AHCI/IDE、NVMe（Admin/IO 队列、单扇区读写）、e1000/RTL8139、**Intel HDA 音频（CORB/RIRB + BDL DMA，启动三音提示音，WAV 录制验证 660/880/1320 Hz）**、ACPI 表发现（RSDP/RSDT/XSDT/MADT/HPET/MCFG；UEFI 传入 RSDP）、PCI 枚举与 BAR/IRQ 绑定；设置 → 设备与驱动。
-- **签名**：WFA（`[wfa] 3 PASS / 0 FAIL`）、驱动清单、商店目录、系统镜像（UEFI 启动验签 `[uefi] image signature OK owner=1` + `[boot] uefi_verified=1`；内核/内存盘/非 owner 签名三组篡改均被拒绝且未启动）。
-- **商店**：三层签名目录离线展示；文凡聊天 WFA 安装/升级/修复/卸载向导与包体持久化。
-- **第一方应用**：桌面内置 11 项（2027-01-02 新增计算器/记事本；原 9 项设置/此电脑/文凡 OS/应用商店/文凡 Office/图片查看器/3D 演示/命令行/文凡安全）+ WFA 文凡聊天；商店目录仍为 9 内置/1 WFA/5 官网。
-- **UEFI 启动**：OVMF 下 ACPI RSDP 由引导器传入；UEFI 签名启动回归通过。
+- **持久化/配置盘**：配置盘 v3（鼠标/首次设置/壁纸/任务栏名称/苹果模式/用户名/最多 5 条 WFA 登记）；WFA 包体槽提交式更新、损坏槽跳过、gen 选择、第 6 暂存槽（1MB 盘）；NVMe 配置盘；用户文本文件区 8×32KB + 主/备元数据（`note.txt`、记事本优先 WFS 恢复、shell `wls/wnew/wcat/wrm`）；HDA 音量/静音持久化（LBA4/5）；可选 shell 安装位图持久化（LBA6/7）；笔记旧 LBA1/2 双副本保留。
+- **输入**：PS/2 键鼠；UHCI + HID boot 键鼠（直连与两级 Hub）；xHCI 根端口 HID 键鼠（控制/中断轮询、Link TRB 环回绕与周期翻转）。
+- **存储/驱动/网络**：ATA/AHCI/IDE、NVMe、e1000/RTL8139、Intel HDA（启动三音提示、音量/静音设置与持久化，QEMU hda-output/48k/16bit/stereo）、ACPI 表发现、PCI 枚举/BAR/IRQ 绑定；内置 TLS 1.2 客户端（真实 Cloudflare GTS 证书链/通配符 SAN/NST/链回退）与 WFO `wfo://live` 在线文本拉取。
+- **文件系统/桌面/应用**：WFS1 内存盘读写（create/remove/readback）；WFO 浏览器（自研排版/导航/状态页/live 页）；第一方计算器、记事本、文凡 Office、图片查看器、3D 演示、文凡安全；可选 CMD/PowerShell/bash/zsh 模块（设置内安装，安装状态持久化）。
+- **信任链/启动**：WFA/驱动清单/商店目录/镜像清单 owner 签名；UEFI 启动验签 + `img_ver` 防回滚；BIOS 默认打印 `allow-unsigned-bios` 告警，`WFOS_REQUIRE_UEFI=1` 构建可明确拒绝 BIOS 路径；配置盘自动排除安装器候选。
 
 ## 未完成 / 边界（摘要）
 
-- 国民级软件官网安装包适配：微信/QQ/WPS/钉钉/抖音**不能运行**，仅登记官网域名与“官网获取（适配中）”；无下载/安装/更新。
-- 完整驱动框架：无 AML/ACPI 命名空间、IRP、PnP/电源、IOMMU、用户态驱动宿主；WiFi/GPU 未接入；仅 UHCI（无 EHCI/xHCI）；Hub 最多两级。HDA 仅 QEMU `hda-output` codec 拓扑，固定 48k/16-bit/立体声单次提示音，无通用 PCM/录音/音量/中断，真实 codec 会跳过。
-- WFS 只读；配置/包体裸扇区无原子写/加密；安装器仍把配置盘列为候选。
-- BIOS 路径不验签（`uefi_verified=0`）；UEFI 引导器自身未签名、未走 Secure Boot；无 TPM/回滚/吊销。
-- 第一方截图/音乐播放器等未做（计算器/记事本已完成，见 `docs/evidence-calc-20270102/`、`docs/evidence-note-20270102/`）；真实硬件/VMware 全量回归未做。
+- 国民级软件：微信/QQ/WPS/钉钉/抖音**不能运行**；仅实际加载过抖音官方下载器 PE32 并记录 162 个未实现导入/32 位兼容层失败点，未镜像/未分发官方安装包。
+- 驱动：无 EHCI；xHCI 仅 QEMU 根端口 boot HID，无 Hub/复合设备/热插拔/等时/USB3；HDA 无录音/实际中断处理/通用 codec；WiFi/GPU 未接入；真实硬件/VMware 未验证。
+- 安全：BIOS 路径无镜像验签（仅策略禁用/告警）；UEFI 引导器未走 Secure Boot；无 TPM/度量/吊销/密钥轮换；TLS 为 SOFT=1（不强制信任锚、无 P-384 验签/TLS1.3/OCSP/CT/HSTS）。
+- 文件系统：WFS 用户文件仅 ASCII 文本 ≤32KB/最多8个、无子目录/权限/时间戳/加密签名；配置盘各裸扇区区段无全盘事务；WFA 第 6 暂存槽需配置盘≥1298扇区，小盘/6槽全满仍可能同槽覆盖；可选 shell 仅安装位图持久化（不持久化 Dock/壁纸下载/当前 shell）。
+- 官网软件兼容层、完整 Win32 GUI/文件/注册表/COM/驱动框架等仍未完成。
 
 ## 证据索引
 
-- 最终综合回归：`docs/evidence-final/`（`serial-final-bios.log`、`final-desktop.png`）
-- 音频：`docs/evidence-hda/`（`hda-chime.wav`、`wav-analysis.txt`、设备页“内置 8 / 规划 2”、UEFI 签名与无 HDA 回归）
-- 输入/USB：`docs/evidence-usb-hid/`
-- 持久化：`docs/evidence-persist/`、`docs/evidence-wfa-persist/`、`docs/evidence-nvme/`
-- 信任链：`docs/evidence-signing/`、`docs/evidence-uefi-boot/`、`docs/evidence-drivers/`
-- 商店：`docs/evidence-store/`
-- 旧轮次：`docs/evidence-mouse/`、`evidence-icons/`、`evidence-bsod/`、`evidence-2.1.x/` 等
+- 2027-01-03：`docs/evidence-hda-persist-20270103/`、`docs/evidence-shell-ui-20270103/`、`docs/evidence-opt-persist-20270103/`、`docs/evidence-bios-policy-20270103/`、`docs/evidence-wfa-extra-slot-20270103/`、`docs/evidence-xhci-wrap-20270103/`、`docs/evidence-wfs-user-20270103/`、`docs/evidence-wfo-live-20270103/`
+- 2027-01-02：`docs/evidence-xhci-20270102/`、`docs/evidence-wfs-write-20270102/`、`docs/evidence-wfo-20270102/`、`docs/evidence-note-20270102/`、`docs/evidence-calc-20270102/`、`docs/evidence-hda-settings-20270102/`、`docs/evidence-pkg-20270102/`、`docs/evidence-rollback-20270102/`、`docs/evidence-official-load-20270102/`、`docs/evidence-cfg-20270102/`
+- 早期综合/基线：`docs/evidence-hda/`、`docs/evidence-final/`、`docs/evidence-signing/`、`docs/evidence-uefi-boot/`、`docs/evidence-usb-hid/`、`docs/evidence-store/`、`docs/evidence-persist/`、`docs/evidence-wfa-persist/`、`docs/evidence-nvme/`、`docs/evidence-drivers/`

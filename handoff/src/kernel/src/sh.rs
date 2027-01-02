@@ -105,6 +105,42 @@ fn o(s: &str) {
     }
 }
 
+/// 恢复已安装的可选模块位图（配置盘持久化，最多 4 个 shell 变体）。
+pub fn restore_mask(mask: u32) {
+    unsafe {
+        let mut i = 0usize;
+        while i < N {
+            INS[i] = (mask & (1 << i)) != 0;
+            i += 1;
+        }
+        if mask != 0 {
+            let mut j = 0u8;
+            while (j as usize) < N {
+                if INS[j as usize] {
+                    start(j);
+                    break;
+                }
+                j += 1;
+            }
+        }
+    }
+}
+
+/// 当前已安装可选模块位图（bit0..3 对应 CMD/PowerShell/bash/zsh）。
+pub fn mask() -> u32 {
+    unsafe {
+        let mut m = 0u32;
+        let mut i = 0usize;
+        while i < N {
+            if INS[i] {
+                m |= 1 << i;
+            }
+            i += 1;
+        }
+        m
+    }
+}
+
 pub fn start(i: u8) {
     let i = i.min(3);
     unsafe {
@@ -120,7 +156,7 @@ pub fn start(i: u8) {
         _ => "wfOS 命令行 · zsh 语法兼容层",
     };
     o(t);
-    o("help 查看命令，exit 说明");
+    o("help 查看命令，wls/wnew/wcat/wrm 管理持久用户文件");
 }
 
 pub fn put(c: u8) {
@@ -265,6 +301,9 @@ pub fn enter() {
     let mut sp = t.splitn(2, ' ');
     let c = sp.next().unwrap_or("");
     let a = sp.next().unwrap_or("").trim();
+    if uf_cmd(c, a) {
+        return;
+    }
     match unsafe { CUR } {
         0 => cmd_sh(c, a),
         1 => ps_sh(c, a),
@@ -327,6 +366,98 @@ fn reg_cmd(a: &str) {
     }
 }
 
+fn uf_cmd(c: &str, a: &str) -> bool {
+    let lc = lower(c);
+    match lc {
+        "wls" => {
+            let n = crate::persist::uf_count();
+            if n == 0 {
+                o("持久用户文件: (空)");
+            } else {
+                o("持久用户文件 (配置盘，重启保留):");
+                let mut i = 0usize;
+                while i < crate::persist::UF_SLOTS {
+                    if !crate::persist::uf_name(i).is_empty() {
+                        o(crate::persist::uf_name(i));
+                    }
+                    i += 1;
+                }
+            }
+            true
+        }
+        "wcat" => {
+            let name = a.trim().split_whitespace().next().unwrap_or("");
+            if name.is_empty() {
+                o("用法: wcat <文件名>");
+                return true;
+            }
+            let w = crate::wfs::Wfs::new(crate::main_ramdisk());
+            let ino = match w.find(name) {
+                Some(v) => v,
+                None => {
+                    o("找不到文件: ");
+                    o(name);
+                    return true;
+                }
+            };
+            let mut buf = [0u8; 480];
+            let n = w.read(ino, buf.as_mut_ptr(), buf.len()).min(480);
+            if n == 0 {
+                o("(空文件)");
+                return true;
+            }
+            let mut start = 0usize;
+            let mut i = 0usize;
+            while i <= n {
+                if i == n || buf[i] == b'\n' {
+                    if i > start {
+                        let line = core::str::from_utf8(&buf[start..i]).unwrap_or("[非 UTF-8]");
+                        o(line);
+                    }
+                    start = i + 1;
+                }
+                i += 1;
+            }
+            if n == 480 {
+                o("… (仅显示前 480 字节)");
+            }
+            true
+        }
+        "wnew" => {
+            let mut sp = a.splitn(2, ' ');
+            let name = sp.next().unwrap_or("").trim();
+            let val = sp.next().unwrap_or("").trim();
+            if name.is_empty() {
+                o("用法: wnew <文件名> [文本]");
+                return true;
+            }
+            if crate::persist::uf_save(name, val.as_bytes()) {
+                o("已保存并持久化: ");
+                o(name);
+                o("（重启后 wcat 可读）");
+            } else {
+                o("保存失败：名称非法/系统文件/超限/磁盘不可写");
+            }
+            true
+        }
+        "wrm" => {
+            let name = a.trim().split_whitespace().next().unwrap_or("");
+            if name.is_empty() {
+                o("用法: wrm <文件名>");
+                return true;
+            }
+            if crate::persist::uf_delete(name) {
+                o("已删除持久用户文件: ");
+                o(name);
+            } else {
+                o("删除失败：仅能删除 wls 列出的用户文件");
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 fn cmd_sh(c: &str, a: &str) {
     match lower(c) {
         "dir" => {
@@ -347,7 +478,7 @@ fn cmd_sh(c: &str, a: &str) {
             if a.is_empty() {
                 o("文件名缺失");
             } else {
-                o("只读文件系统，文档请用 文凡 Office 打开");
+                o("请使用 wcat 文件名 查看；文档也可用文凡 Office 打开");
             }
         }
         "ipconfig" => {
@@ -360,7 +491,7 @@ fn cmd_sh(c: &str, a: &str) {
         }
         "set" => o("WFOS=C:\\wfOS"),
         "reg" => reg_cmd(a),
-        "help" => o("dir  cls  ver  echo  cd  type  ipconfig  ping  set  help"),
+        "help" => o("dir cls ver echo cd type ipconfig ping set reg wls wnew wcat wrm help"),
         "exit" => o("请用窗口三色灯关闭"),
         _ => o(two(c, " 不是内部或外部命令", "")),
     }
@@ -391,7 +522,7 @@ fn ps_sh(c: &str, a: &str) {
             o("OSName: wfOS x64");
             o(crate::net::status());
         }
-        "get-help" | "help" => o("Get-ChildItem  Get-Process  Get-Date  Write-Output"),
+        "get-help" | "help" => o("Get-ChildItem Get-Process Get-Date Write-Output wls wnew wcat wrm"),
         "exit" => o("请用窗口三色灯关闭"),
         _ => o(two(c, " : 无法将", "该项识别为 cmdlet 的名称")),
     }
@@ -408,7 +539,7 @@ fn bash_sh(c: &str, a: &str, zsh: bool) {
             if a.is_empty() {
                 o("cat: 缺少操作数");
             } else {
-                o("只读文件系统，文档请用 文凡 Office 打开");
+                o("请使用 wcat 文件名 查看；文档也可用文凡 Office 打开");
             }
         }
         "pwd" => o(if zsh { "/Users/wf" } else { "/home/wf" }),
@@ -422,7 +553,7 @@ fn bash_sh(c: &str, a: &str, zsh: bool) {
         }
         "echo" => o(a),
         "clear" => clear(),
-        "help" => o("ls  cat  pwd  uname  whoami  ps  echo  clear  df  date"),
+        "help" => o("ls cat pwd uname whoami ps echo clear df date wls wnew wcat wrm"),
         "date" => o("请以任务管理器读数为准"),
         "df" => o("/dev/wfs1   966K   966K   0  100% /"),
         "sw_vers" => {

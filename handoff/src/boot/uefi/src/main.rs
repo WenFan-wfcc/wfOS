@@ -236,6 +236,19 @@ fn out_hex(mut v: u64) {
     }
 }
 
+fn out_u32(mut v: u32) {
+    let mut buf = [0u8; 10];
+    let mut i = 10usize;
+    if v == 0 { out_b(b'0'); return; }
+    while v > 0 && i > 0 {
+        i -= 1;
+        buf[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    let mut k = i;
+    while k < 10 { out_b(buf[k]); k += 1; }
+}
+
 fn out_hash(h: &[u8; 32]) {
     let hs = b"0123456789abcdef";
     let mut i = 0;
@@ -316,6 +329,17 @@ fn size_eq(s: &[u8], v: usize) -> bool {
 }
 
 /// 用 owner 公钥验证 image.sig（RSA-2048 PKCS#1 v1.5 / SHA-256），再比对内核与内存盘的 SHA-256 与大小。
+fn parse_u32(mut b: &[u8]) -> u32 {
+    let mut v = 0u32;
+    let mut any = false;
+    while !b.is_empty() && b[0] >= b'0' && b[0] <= b'9' {
+        v = v.saturating_mul(10).saturating_add((b[0] - b'0') as u32);
+        b = &b[1..];
+        any = true;
+    }
+    if any { v } else { 0 }
+}
+
 unsafe fn verify_image(root: *mut FileProto, kn: usize, rn: usize) -> bool {
     let sig_addr = 0x600000usize;
     let mut nm = [0u16; 64];
@@ -340,6 +364,16 @@ unsafe fn verify_image(root: *mut FileProto, kn: usize, rn: usize) -> bool {
     let sig = &b[16 + plen..];
     if !rsa::verify(&wfa_key::RELEASE_N, &wfa_key::RELEASE_E, sig, payload) {
         out_s("[uefi] image signature FAIL: not signed by owner release key\r\n");
+        return false;
+    }
+    // 防回滚：签名清单必须声明 img_ver 且不低于引导器内置最低版本
+    const MIN_IMG_VER: u32 = 2;
+    let iv = match field(payload, b"img_ver") {
+        Some(v) => parse_u32(v),
+        None => 0,
+    };
+    if iv < MIN_IMG_VER {
+        out_s("[uefi] image signature FAIL: image version too old (rollback refused)\r\n");
         return false;
     }
     let ks = match field(payload, b"kernel_sha256") {
@@ -380,7 +414,9 @@ unsafe fn verify_image(root: *mut FileProto, kn: usize, rn: usize) -> bool {
         out_s("[uefi] image signature FAIL: ramdisk SHA-256 mismatch (tampered?)\r\n");
         return false;
     }
-    out_s("[uefi] image signature OK owner=1 kernel_sha256=");
+    out_s("[uefi] image signature OK owner=1 img_ver=");
+    out_u32(iv);
+    out_s(" kernel_sha256=");
     out_hash(&kh);
     out_s(" ramdisk_sha256=");
     out_hash(&rh);
@@ -512,7 +548,7 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
             return 6;
         }
         wstr("\\ramdisk.wfs", &mut nm);
-        let rn = load_file(root, &nm, 0x2100000, 0x40000);
+        let rn = load_file(root, &nm, 0x2100000, 0x800000);
         if rn < 1024 {
             out_s(" no ramdisk\r\n");
             return 8;
