@@ -24,7 +24,12 @@
   - 界面 `pkg-restored-wizard.png` 正常打开升级/修复/卸载页，说明选择了最新的有效槽。
 - OVMF 冒烟（普通 ISO）：`[uefi] image signature OK owner=1 kernel_sha256=2f799ed6...`、`[wfa] 3 PASS / 0 FAIL`、`[boot] uefi_verified=1`、`[kernel] desktop`。
 
-## 边界/未完成
-- 本轮实际验证了**读取端多槽扫描/坏 SHA 跳过/选最高 generation**；`pkg_save` 新提交式写入与 `pkg_erase` 全槽擦除仅编译/启动回归通过，自动化按键/点击未成功驱动修复流程到写盘，尚需后续用完整安装向导回归实际写盘并检查 generation/旧槽擦除。
+## 追加实测（PASS：新写入/更新 commit-last + 擦旧槽）
+- 普通 ISO + 空白 1MB 配置盘：完成首次设置后 Ctrl+Alt+W 打开聊天 WFA，Enter×3 进入安装（WFA 进度页全屏重绘较慢，需等待约 15s）：串口 `[pkg] saved slot=0 gen=1 len=3214 verify=1 name=文凡聊天`、`[cfg] saved ... wfa=1 dual=1`；检查磁盘 slot0 存在 gen=1。
+- 同一配置盘重启（`[pkg] stored=1`）：Ctrl+Alt+W 进入已安装选择页 → 按 `r` 选择修复 → Enter 走完向导（等待 18s）：串口 `[pkg] old slot erased=0`、`[pkg] saved slot=1 gen=2 len=3214 verify=1`、`[cfg] saved ... wfa=1 dual=1`；检查磁盘 slot0 已清零、slot1 gen=2 有效。
+- 加上前述坏 SHA 槽跳过/选最高 gen 的恢复测试，WFA 包体区新写/更新/回退路径均已实测。
+### 边界/未完成
+- `pkg_erase` 全槽擦除已在修复更新时验证旧槽擦除；完整卸载路径未在本轮重跑（既有证据 `docs/evidence-wfa-persist/` + 新逻辑）。
+- 无空槽同槽原地覆盖仍非原子；5 槽×64KB 裸扇区；无目录/文件系统/加密/签名（仍依赖 WFA owner 签名+头 SHA）；卸载只清头不擦数据区。
 - WFA 包体槽仍固定 5×64KB 裸扇区，无目录/文件系统/加密/签名（安全仍依赖 WFA owner 签名与头 SHA-256）；卸载仍只清头部不擦数据区。
 - 新 ISO 只在 build/out，未重发站点/Release。
