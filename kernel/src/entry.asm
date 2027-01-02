@@ -4,6 +4,7 @@
 .extern __bss_end
 .extern kmain
 .extern sys_dispatch
+.extern wf_fault_stop
 _start:
     mov al, 'S'
     mov dx, 0x3F8
@@ -91,6 +92,9 @@ isr_fault_stub:
     mov dx, 0x3F8
     out dx, al
     pop rax
+    mov rsp, 0x1800000
+    xor rbp, rbp
+    call wf_fault_stop
 2:  hlt
     jmp 2b
 .user:

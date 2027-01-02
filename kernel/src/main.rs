@@ -3,6 +3,7 @@
 #![no_main]
 mod arch;
 mod console;
+mod bsod;
 mod desktop;
 mod font;
 mod inflate;
@@ -626,14 +627,9 @@ fn halt() -> ! {
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    console::wipe(0x0080_1010);
-    console::puts_color("系统遇到严重错误，已停止运行（硬件不受影响，重启即可）\n\n", 0x00FFE0E0);
-    console::puts_color("KERNEL PANIC ", 0x00FF6060);
-    if let Some(l) = info.location() {
-        console::puts(l.file());
-        console::putc(b':');
-        put_num(l.line() as u64);
-    }
-    console::puts("\n");
-    halt()
+    let (file, line) = match info.location() {
+        Some(l) => (l.file(), l.line()),
+        None => ("unknown", 0),
+    };
+    crate::bsod::show_at("KERNEL_PANIC", file, line)
 }
