@@ -227,6 +227,7 @@ pub fn init() {
                 if vend == E1000_VEND {
                     unsafe { setup_e1000(bus, dev, device) };
                     if unsafe { STATE } == 1 {
+                        crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_NET);
                         found = true;
                     }
                 } else if vend == RTL_VEND
@@ -234,6 +235,7 @@ pub fn init() {
                 {
                     unsafe { setup_rtl(bus, dev) };
                     if unsafe { STATE } == 1 {
+                        crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_NET);
                         found = true;
                     } else {
                         rtl = true;

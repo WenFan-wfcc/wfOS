@@ -2811,38 +2811,132 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
                 g.hline(cx, ry + 20, cw, LINE);
                 ry += 28;
             }
-            let py = ry + 12;
-            let nd = crate::pci::count();
-            g.text(cx + 14, py, "PCI 设备", ACC);
+            let py = ry + 8;
+            let nt = crate::acpi::tables();
+            g.text(cx + 14, py, "ACPI", ACC);
+            let mut ax = cx + 14 + g.text_width("ACPI ");
             let mut nb = [0u8; 8];
-            let ns = dec_buf(nd, &mut nb);
+            let nts = dec_buf(nt, &mut nb);
+            if nt > 0 {
+                g.text(ax, py, nts, FG);
+                ax += g.text_width(nts);
+                g.text(ax, py, " 表", DIM);
+                ax += g.text_width(" 表");
+                if crate::acpi::xsdt() {
+                    g.text(ax, py, " XSDT", DIM);
+                    ax += g.text_width(" XSDT");
+                }
+                let mut lb = [0u8; 8];
+                let mut ob = [0u8; 8];
+                let ls = dec_buf(crate::acpi::lapic(), &mut lb);
+                let os = dec_buf(crate::acpi::ioapic(), &mut ob);
+                g.text(ax, py, " · LAPIC ", DIM);
+                ax += g.text_width(" · LAPIC ");
+                g.text(ax, py, ls, FG);
+                ax += g.text_width(ls);
+                g.text(ax, py, " / IOAPIC ", DIM);
+                ax += g.text_width(" / IOAPIC ");
+                g.text(ax, py, os, FG);
+                ax += g.text_width(os);
+                if crate::acpi::has_hpet() {
+                    g.text(ax, py, " · HPET", DIM);
+                }
+                if crate::acpi::has_mcfg() {
+                    g.text(ax + g.text_width(" · HPET"), py, " · MCFG", DIM);
+                }
+            } else {
+                g.text(ax, py, "未找到 RSDP / 表校验失败", DIM);
+            }
+            let py2 = py + 24;
+            let nd = crate::pci::count();
+            let bd = crate::pci::bound_count();
+            g.text(cx + 14, py2, "PCI 设备", ACC);
+            let mut b1n = [0u8; 8];
+            let mut b2n = [0u8; 8];
+            let ns = dec_buf(nd, &mut b1n);
+            let bs = dec_buf(bd, &mut b2n);
             let px = cx + 14 + g.text_width("PCI 设备 ");
-            g.text(px, py, ns, DIM);
-            g.text(px + g.text_width(ns), py, " 个（显示前 6 个）", DIM);
+            g.text(px, py2, ns, DIM);
+            let mut qx = px + g.text_width(ns);
+            g.text(qx, py2, " 个 · 已绑定 ", DIM);
+            qx += g.text_width(" 个 · 已绑定 ");
+            g.text(qx, py2, bs, FG);
+            qx += g.text_width(bs);
+            g.text(qx, py2, " 个", DIM);
+            if nd > 7 {
+                g.text(qx + g.text_width(" 个"), py2, "（前 7）", DIM);
+            }
             let mut pi = 0usize;
-            while pi < 6 && pi < nd {
+            while pi < 7 && pi < nd {
                 let d = crate::pci::get(pi);
-                let yy = py + 22 + pi as i32 * 22;
-                if yy > y + h - 44 {
+                let yy = py2 + 22 + pi as i32 * 22;
+                if yy > y + h - 56 {
                     break;
                 }
-                let mut b1 = [0u8; 8];
-                let mut b2 = [0u8; 8];
-                let vs = hex_buf(d.vendor as u32, 4, &mut b1);
-                let ds = hex_buf(d.device as u32, 4, &mut b2);
                 let x0 = cx + 14;
-                g.text(x0, yy, vs, DIM);
-                let x1 = x0 + g.text_width(vs);
-                g.text(x1, yy, ":", DIM);
-                let x2 = x1 + 8;
-                g.text(x2, yy, ds, FG);
-                g.text(cx + 150, yy, crate::pci::driver_name(d), FG);
+                let bk = crate::pci::bound(pi);
+                let isb = bk != crate::pci::DRV_NONE;
+                let nm = if bk == crate::pci::DRV_IDE {
+                    "IDE 存储（PIIX）"
+                } else if bk == crate::pci::DRV_AHCI {
+                    "AHCI 存储"
+                } else {
+                    crate::pci::driver_name(d)
+                };
+                g.circle(x0 + 3, yy + 6, 3, if isb { GREEN } else { 0x00B6C4D4 });
+                let mut vb = [0u8; 8];
+                let mut db = [0u8; 8];
+                let vs = hex_buf(d.vendor as u32, 4, &mut vb);
+                let ds = hex_buf(d.device as u32, 4, &mut db);
+                let mut vx = x0 + 14;
+                g.text(vx, yy, vs, DIM);
+                vx += g.text_width(vs);
+                g.text(vx, yy, ":", DIM);
+                vx += 8;
+                g.text(vx, yy, ds, FG);
+                g.text(x0 + 98, yy, nm, if isb { FG } else { DIM });
+                let mut rx = cx + cw - 14;
+                let (bix, bar, is_io) = crate::pci::first_bar(&d);
+                if bar != 0 {
+                    let mut bb = [0u8; 8];
+                    let bstr = if is_io { hex_buf(bar as u32, 4, &mut bb) } else { hex_buf(bar as u32, 8, &mut bb) };
+                    let mut pb = [0u8; 8];
+                    let mut pn = 0usize;
+                    pb[pn] = b'B'; pn += 1;
+                    pb[pn] = b'A'; pn += 1;
+                    pb[pn] = b'R'; pn += 1;
+                    pb[pn] = b'0' + bix as u8; pn += 1;
+                    pb[pn] = b' '; pn += 1;
+                    if is_io {
+                        pb[pn] = b'I'; pn += 1;
+                        pb[pn] = b'O'; pn += 1;
+                        pb[pn] = b' '; pn += 1;
+                    }
+                    let pref = core::str::from_utf8(&pb[..pn]).unwrap_or("BAR ");
+                    rx -= g.text_width(bstr);
+                    g.text(rx, yy, bstr, DIM);
+                    rx -= g.text_width(pref);
+                    g.text(rx, yy, pref, DIM);
+                    rx -= 10;
+                }
+                let mut ib = [0u8; 8];
+                if d.irq != 0 && d.irq != 255 {
+                    let istr = dec_buf(d.irq as usize, &mut ib);
+                    rx -= g.text_width(istr);
+                    g.text(rx, yy, istr, DIM);
+                    rx -= g.text_width("IRQ");
+                    g.text(rx, yy, "IRQ", DIM);
+                } else {
+                    rx -= g.text_width("IRQ-");
+                    g.text(rx, yy, "IRQ-", DIM);
+                }
                 pi += 1;
             }
             if nd == 0 {
-                g.text(cx + 14, py + 22, "未发现 PCI 设备", DIM);
+                g.text(cx + 14, py2 + 22, "未发现 PCI 设备", DIM);
             }
-            g.text(cx + 14, y + h - 34, "内置=随镜像编译；规划=尚未接入，不算已完成", DIM);
+            g.text(cx + 14, y + h - 52, "● 已绑定驱动  ○ 仅识别/匹配  ·  BAR/IRQ 来自 PCI 配置空间", DIM);
+            g.text(cx + 14, y + h - 32, "内置=随镜像编译；规划=尚未接入，不算已完成", DIM);
         }
         _ => {
             g.text(cx, cy, SNAV[st.setpg as usize], ACC);

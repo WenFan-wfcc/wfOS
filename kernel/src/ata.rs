@@ -109,6 +109,7 @@ pub fn ide_probe(master: bool) -> Option<Disk> {
         if sectors == 0 {
             return None;
         }
+        crate::pci::mark_class_bound(0x01, 0x01, crate::pci::DRV_IDE);
         Some(Disk { sectors, lba48, model, kind: Kind::Ide, abar: 0, port: 0 })
     }
 }

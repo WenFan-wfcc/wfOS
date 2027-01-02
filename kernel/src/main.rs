@@ -7,6 +7,7 @@ mod bsod;
 mod drivers;
 mod catalog;
 mod pci;
+mod acpi;
 mod desktop;
 mod font;
 mod inflate;
@@ -338,6 +339,24 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog("\n");
     }
     {
+        let n = acpi::init();
+        desktop::slog("[acpi] tables=");
+        desktop::slogu(n as u64);
+        desktop::slog(" xsdt=");
+        desktop::slogu(acpi::xsdt() as u64);
+        desktop::slog(" lapic=");
+        desktop::slogu(acpi::lapic() as u64);
+        desktop::slog(" ioapic=");
+        desktop::slogu(acpi::ioapic() as u64);
+        desktop::slog(" iso=");
+        desktop::slogu(acpi::iso() as u64);
+        desktop::slog(" hpet=");
+        desktop::slogu(acpi::has_hpet() as u64);
+        desktop::slog(" mcfg=");
+        desktop::slogu(acpi::has_mcfg() as u64);
+        desktop::slog("\n");
+    }
+    {
         let (p, f) = peinfo::selftest();
         desktop::slog("[pe] ");
         desktop::slogu(p as u64);
@@ -346,6 +365,13 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog(" FAIL\n");
     }
     unsafe { net::init() };
+    {
+        desktop::slog("[drv] bound=");
+        desktop::slogu(pci::bound_count() as u64);
+        desktop::slog(" pci=");
+        desktop::slogu(pci::count() as u64);
+        desktop::slog("\n");
+    }
     {
         cloud::config();
     }
