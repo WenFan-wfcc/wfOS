@@ -1,5 +1,7 @@
 # 图形输入实测证据（本轮）
 
+> **2027-01-02 后续变更**：已移植 macOS 默认指针加速曲线并实现 IntelliMouse 4 字节滚轮。旧 QMP `rel dx=100` 的 1:1 期望与“QMP 无 wheel 事件”的结论已过时；滚轮现用 QMP `btn wheel-up/wheel-down`，新证据见 [docs/evidence-mouse/README.md](../evidence-mouse/README.md)。本文件保留为上一轮历史证据，不再作为当前输入通过/失败的唯一依据。
+
 测试对象：
 - 修前 ISO：`/root/wfos-pre-fix.iso`（sha256 `2e0b10150ab74fa2e5651b29dca8bfe17e52c018ddc9565cd6b012d7246c5a9d`，基线 `28964a0` / 14abe43 / 008870a）。
 - 修后 ISO：`/root/wfos-repo/build/out/wfos-x64.iso`（sha256 `3860c9752eecb3bb119a55b05202facfe2591a1d82b340d30c83cf580679a767`，由 `bash build.sh` 重编，内核改动仅 `desktop.rs` 图标局部重绘光标补画）。

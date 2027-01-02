@@ -670,8 +670,9 @@ static mut ST: St = St {
     minall: false,
 };
 
-static mut MB: [u8; 3] = [0; 3];
+static mut MB: [u8; 4] = [0; 4];
 static mut MI: usize = 0;
+static mut MMODE4: bool = false;
 
 fn inb(p: u16) -> u8 {
     let v: u8;
@@ -708,8 +709,53 @@ fn mcmd(c: u8) {
     outb(0x64, c);
 }
 
+fn mouse_read() -> Option<u8> {
+    let mut n = 0;
+    while n < 200_000 {
+        if inb(0x64) & 1 != 0 {
+            let st = inb(0x64);
+            let b = inb(0x60);
+            if st & 0x20 != 0 {
+                return Some(b);
+            }
+            kb_byte(b);
+        }
+        n += 1;
+    }
+    None
+}
+
+fn mouse_ack() -> bool {
+    let mut n = 0;
+    while n < 200_000 {
+        if inb(0x64) & 1 != 0 {
+            let st = inb(0x64);
+            let b = inb(0x60);
+            if st & 0x20 != 0 {
+                if b == 0xFA {
+                    return true;
+                }
+                if b == 0xFE {
+                    return false;
+                }
+            } else {
+                kb_byte(b);
+            }
+        }
+        n += 1;
+    }
+    false
+}
+
+fn mouse_cmd(c: u8) -> bool {
+    mcmd(0xD4);
+    mwait_w();
+    outb(0x60, c);
+    mouse_ack()
+}
+
 fn mouse_init() {
-    // BIOS 已初始化 PS/2 鼠标并保持上报，内核只轮询读取数据端口
+    // BIOS 已初始化 PS/2 鼠标；这里协商 IntelliMouse 4 字节模式以拿到滚轮 Z 轴。
     let mut n = 0;
     while n < 64 && inb(0x64) & 1 != 0 {
         let _ = inb(0x60);
@@ -718,10 +764,39 @@ fn mouse_init() {
     mcmd(0xAE);
     unsafe { core::arch::asm!("cli") }
     unsafe { outb(0xA1, inb(0xA1) | 0x10) }
-    mcmd(0xD4);
-    mwait_w();
-    outb(0x60, 0xF4);
+    unsafe {
+        MI = 0;
+        MMODE4 = false;
+    }
+    let mut ok = mouse_cmd(0xF5); // 先关闭上报，避免协商期间旧 3 字节包混入
+    if ok {
+        ok = mouse_cmd(0xF3)
+            && mouse_cmd(200)
+            && mouse_cmd(0xF3)
+            && mouse_cmd(100)
+            && mouse_cmd(0xF3)
+            && mouse_cmd(80);
+    }
+    let mut id = 0u8;
+    if ok {
+        ok = mouse_cmd(0xF2);
+        if ok {
+            match mouse_read() {
+                Some(v) => id = v,
+                None => ok = false,
+            }
+        }
+    }
+    if ok && id == 0x03 {
+        unsafe { MMODE4 = true };
+    }
+    let _ = mouse_cmd(0xF4); // 重新开启上报
     unsafe { core::arch::asm!("sti") }
+    slog("[mouse] intellimouse=");
+    slogu(if unsafe { MMODE4 } { 1 } else { 0 });
+    slog(" id=");
+    slogu(id as u64);
+    slog("\n");
 }
 
 static mut SHIFT: bool = false;
@@ -951,6 +1026,21 @@ fn arrow_move(dir: u8) {
 
 fn kb_byte(sc: u8) {
     unsafe {
+        if sc == 0x1D && !INST && crate::mouse::ripple_enabled() {
+            let st = &*(&raw const ST);
+            if !st.eula {
+                // Ctrl 按下：在指针当前位置触发一次定位涟漪（不拦截后续快捷键）。
+                RIPPLE_T0 = crate::arch::TICKS;
+                RIPPLE_X = st.mx;
+                RIPPLE_Y = st.my;
+                slog("[ripple] at ");
+                slogu(st.mx as u64);
+                slog(",");
+                slogu(st.my as u64);
+                slog("\n");
+                NEED = true;
+            }
+        }
         if crate::wfa::open() {
             if crate::wfa::key(sc) {
                 NEED = true;
@@ -1328,7 +1418,7 @@ fn kb_byte(sc: u8) {
     }
 }
 
-fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
+fn mouse_poll() -> Option<(i32, i32, bool, bool, i32)> {
     unsafe {
         // 外部绝对坐标注入邮箱（QEMU gdbstub / 调试器写入低端保留页 0x30000）：
         // [0]=cmd(非0生效) [1]=逻辑 x [2]=逻辑 y [3]=按钮位(bit0 左, bit1 右)。
@@ -1340,7 +1430,9 @@ fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
             let btn = core::ptr::read_volatile(mb.add(3));
             core::ptr::write_volatile(mb as *mut u32, 0);
             let st = &*(&raw const ST);
-            return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0));
+            // 调试注入的绝对坐标不经过 macOS 加速曲线，保证注入点即落点。
+            crate::mouse::reset_frac();
+            return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0, 0));
         }
         while inb(0x64) & 1 != 0 {
             let st = inb(0x64);
@@ -1354,15 +1446,32 @@ fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
             }
             MB[MI] = b;
             MI += 1;
-            if MI == 3 {
+            let need = if MMODE4 { 4 } else { 3 };
+            if MI == need {
                 MI = 0;
                 let flags = MB[0];
                 if flags & 0xC0 != 0 {
                     continue;
                 }
-                let dx = MB[1] as i8 as i32;
-                let dy = -(MB[2] as i8 as i32);
-                return Some((dx, dy, flags & 0x01 != 0, flags & 0x02 != 0));
+                let rx = MB[1] as i8 as i32;
+                let ry = -(MB[2] as i8 as i32);
+                let mut z = 0i32;
+                if MMODE4 {
+                    // IntelliMouse 第 4 字节低 4 位是滚轮；上 = 正、下 = 负。
+                    z = (MB[3] & 0x0F) as i32;
+                    if z >= 8 {
+                        z -= 16;
+                    }
+                    // QEMU/IntelliMouse 线协议里滚轮向上是负数（0x0F），这里归一化为上=正。
+                    z = -z;
+                }
+                let (dx, dy) = crate::mouse::accel(rx, ry);
+                if z != 0 {
+                    slog("[wheel] z=");
+                    sno(z);
+                    slog("\n");
+                }
+                return Some((dx, dy, flags & 0x01 != 0, flags & 0x02 != 0, z));
             }
         }
     }
@@ -1980,7 +2089,7 @@ fn chrome(g: &Screen, x: i32, y: i32, w: i32, h: i32, t: &str, front: bool) {
 
 const SNAV: [&str; 11] = [
     "系统",
-    "蓝牙和其他设备",
+    "鼠标和其他设备",
     "网络和 Internet",
     "个性化",
     "应用",
@@ -2026,11 +2135,8 @@ fn nav_icon(g: &Screen, x: i32, y: i32, i: usize, c: u32) {
             g.rect(x + 3, y + 13, 9, 1, c);
         }
         1 => {
-            g.rect(x + 7, y + 1, 1, 13, c);
-            seg(g, x + 8, y + 2, x + 12, y + 5, c);
-            seg(g, x + 12, y + 5, x + 8, y + 8, c);
-            seg(g, x + 8, y + 7, x + 12, y + 10, c);
-            seg(g, x + 12, y + 10, x + 8, y + 13, c);
+            g.round_frame(x + 2, y + 1, 12, 14, 5, c, 0x00FFFFFF);
+            g.rect(x + 7, y + 1, 1, 6, c);
         }
         2 => {
             g.rect(x + 6, y + 2, 3, 3, c);
@@ -2137,6 +2243,17 @@ fn set_kv(g: &Screen, x: i32, y: i32, w: i32, k: &str, v: &str) {
     g.text(x + 14, y, k, FG);
     let vw = g.text_width(v);
     g.text(x + w - 14 - vw, y, v, DIM);
+}
+
+fn set_toggle(g: &Screen, x: i32, y: i32, on: bool) {
+    g.round(x, y, 44, 20, 10, if on { ACC } else { 0x00CBD6E2 });
+    g.circle(if on { x + 32 } else { x + 12 }, y + 10, 8, 0x00FFFFFF);
+}
+
+fn set_step(g: &Screen, x: i32, y: i32, label: &str, hov: bool) {
+    g.round(x, y, 26, 24, 6, if hov { HOT } else { 0x00F3F6FB });
+    g.frame(x, y, 26, 24, LINE);
+    g.text_center(x, 26, y + 4, label, FG);
 }
 
 static mut DEVP: u8 = 2;
@@ -2302,6 +2419,48 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             set_kv(g, cx, cy + 312, cw, "内核", "微内核 · ring0/ring3 隔离");
             set_kv(g, cx, cy + 336, cw, "文件系统", "WFS1");
             set_kv(g, cx, cy + 360, cw, "Windows DLL 兼容层", "Win10/11");
+        }
+        1 => {
+            g.text(cx, cy, "鼠标与滚轮", ACC);
+            let c1 = cy + 22;
+            let c2 = cy + 220;
+            let c3 = cy + 456;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            let r1 = c1 + 60;
+            let r2 = c1 + 136;
+            let r3 = c2 + 62;
+            let r4 = c2 + 106;
+            let (mx, my) = (st.mx, st.my);
+            set_card(g, cx, c1, cw, 184, "鼠标指针");
+            g.text(cx + 14, r1, "指针速度", FG);
+            let sv = crate::mouse::speed_label();
+            g.text(bxm - 8 - g.text_width(sv), r1, sv, FG);
+            set_step(g, bxm, r1 - 5, "-", hit(bxm, r1 - 5, 26, 24, mx, my));
+            set_step(g, bxp, r1 - 5, "+", hit(bxp, r1 - 5, 26, 24, mx, my));
+            g.text(cx + 14, c1 + 92, "macOS 默认加速度曲线：慢速精细，快速移动更快", DIM);
+            g.text(cx + 14, r2, "按 Ctrl 显示定位涟漪", FG);
+            set_toggle(g, swx, r2 - 9, crate::mouse::ripple_enabled());
+            g.text(cx + 14, c1 + 164, "可选：光标附近扩散两圈涟漪", DIM);
+
+            set_card(g, cx, c2, cw, 214, "鼠标滚轮");
+            g.text(cx + 14, r3, "滚轮方向", FG);
+            let wv = if crate::mouse::natural() { "自然滚动" } else { "传统滚动" };
+            g.text(swx - 10 - g.text_width(wv), r3, wv, FG);
+            set_toggle(g, swx, r3 - 9, crate::mouse::natural());
+            g.text(cx + 14, r4, "每次滚动行数", FG);
+            let lv = crate::mouse::lines_label();
+            g.text(bxm - 8 - g.text_width(lv), r4, lv, FG);
+            set_step(g, bxm, r4 - 5, "-", hit(bxm, r4 - 5, 26, 24, mx, my));
+            set_step(g, bxp, r4 - 5, "+", hit(bxp, r4 - 5, 26, 24, mx, my));
+            g.text(cx + 14, c2 + 142, "自然（macOS 默认）：滚轮向上，内容向上移动", DIM);
+            g.text(cx + 14, c2 + 164, "传统（Windows 习惯）：滚轮向上，内容向下回滚", DIM);
+            g.text(cx + 14, c2 + 186, "1 行 = 24 逻辑像素，可调 1-10 行", DIM);
+
+            set_card(g, cx, c3, cw, 84, "提示");
+            g.text(cx + 14, c3 + 36, "设置立即生效；当前 WFS 只读，重启后恢复默认。", DIM);
+            g.text(cx + 14, c3 + 58, "调试注入的绝对坐标不经过加速曲线。", DIM);
         }
         3 => {
             g.text(cx, cy, "个性化", ACC);
@@ -3775,6 +3934,61 @@ fn draw_eula(g: &Screen, uw: i32, uh: i32, st: &St) {
 static mut CBUF: [u32; 368] = [0; 368];
 static mut CPX: i32 = -1;
 static mut CPY: i32 = 0;
+static mut RIPPLE_T0: u64 = 0;
+static mut RIPPLE_X: i32 = 0;
+static mut RIPPLE_Y: i32 = 0;
+const RIPPLE_TICKS: u64 = 64;
+
+fn ripple_active() -> bool {
+    unsafe {
+        RIPPLE_T0 != 0
+            && crate::mouse::ripple_enabled()
+            && crate::arch::TICKS <= RIPPLE_T0 + RIPPLE_TICKS
+    }
+}
+
+fn ripple_ring(g: &Screen, cx: i32, cy: i32, r: i32, alpha: u32) {
+    if r <= 1 || alpha == 0 {
+        return;
+    }
+    let (r0, r1) = ((r - 1).max(0), r + 1);
+    let (r0q, r1q) = (r0 * r0, r1 * r1);
+    let mut y = -r1;
+    while y <= r1 {
+        let mut x = -r1;
+        while x <= r1 {
+            let d = x * x + y * y;
+            if d >= r0q && d <= r1q {
+                g.mix(cx + x, cy + y, ACC, alpha);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn draw_ripple(g: &Screen) {
+    unsafe {
+        if RIPPLE_T0 == 0 || !crate::mouse::ripple_enabled() {
+            return;
+        }
+        let el = crate::arch::TICKS.saturating_sub(RIPPLE_T0);
+        if el >= RIPPLE_TICKS {
+            return;
+        }
+        let p = (el * 100 / RIPPLE_TICKS) as i32;
+        let mut k = 0;
+        while k < 2 {
+            let age = p - k * 20;
+            if age >= 0 && age < 100 {
+                let r = 9 + age * 40 / 100;
+                let a = (210 - age * 210 / 100).max(0) as u32;
+                ripple_ring(g, RIPPLE_X, RIPPLE_Y, r, a);
+            }
+            k += 1;
+        }
+    }
+}
 
 fn cur_row(j: i32) -> (i32, i32) {
     if j < 0 {
@@ -3910,6 +4124,21 @@ pub unsafe fn splash(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32, p: i32)
     }
 }
 
+fn wheel_scroll(st: &mut St, d: i32) -> bool {
+    // WFA 安装向导是模态层：先给它；随后才轮到前台窗口。
+    if crate::wfa::open() {
+        return crate::wfa::wheel(d);
+    }
+    if unsafe { SEARCH } {
+        return false;
+    }
+    if st.front == 3 && st.open[3] {
+        crate::wfo::scroll(d);
+        return true;
+    }
+    false
+}
+
 pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     let bpp = if bpp == 24 || bpp == 16 { bpp as i32 } else { 32 };
     let mut s = w as i32 / 1280;
@@ -3986,7 +4215,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
         grid_ensure(st, uw, uh);
         let mut full = false;
         let mut cur = false;
-        while let Some((dx, dy, l, r)) = mouse_poll() {
+        while let Some((dx, dy, l, r, dz)) = mouse_poll() {
             let nbtn_before = st.nbtn;
             let di_before = st.dragicon;
             let mut oi = usize::MAX;
@@ -4001,6 +4230,12 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
             st.mx = nx;
             st.my = ny;
             let mut re = dx != 0 || dy != 0;
+            if dz != 0 {
+                let d = crate::mouse::wheel_delta(dz);
+                if wheel_scroll(st, d) {
+                    re = true;
+                }
+            }
             if r && !st.rbtn {
                 rclick(uw, uh, st);
                 re = true;
@@ -4060,7 +4295,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                 cur = true;
             }
         }
-        if anim_busy() || crate::chat::busy() || crate::wfa::busy() {
+        if anim_busy() || crate::chat::busy() || crate::wfa::busy() || ripple_active() {
             let t = unsafe { crate::arch::TICKS };
             if t != last_tick {
                 last_tick = t;
@@ -4441,6 +4676,63 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
             }
             if hit(x + w - 58, y + 328, 44, 22, mx, my) {
                 unsafe { MAC = !MAC };
+                return;
+            }
+        }
+        if st.setpg == 1 {
+            let c1 = y + 66;
+            let c2 = y + 264;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            let r1 = c1 + 60;
+            let r2 = c1 + 136;
+            let r3 = c2 + 62;
+            let r4 = c2 + 106;
+            if hit(bxm, r1 - 5, 26, 24, mx, my) {
+                if crate::mouse::speed_down() {
+                    slog("[mouse] speed=");
+                    slog(crate::mouse::speed_label());
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(bxp, r1 - 5, 26, 24, mx, my) {
+                if crate::mouse::speed_up() {
+                    slog("[mouse] speed=");
+                    slog(crate::mouse::speed_label());
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(swx, r2 - 9, 44, 24, mx, my) {
+                let on = crate::mouse::toggle_ripple();
+                slog("[mouse] ripple=");
+                slogu(on as u64);
+                slog("\n");
+                return;
+            }
+            if hit(swx, r3 - 9, 44, 24, mx, my) {
+                let on = crate::mouse::toggle_natural();
+                slog("[mouse] natural=");
+                slogu(on as u64);
+                slog("\n");
+                return;
+            }
+            if hit(bxm, r4 - 5, 26, 24, mx, my) {
+                if crate::mouse::lines_down() {
+                    slog("[mouse] lines=");
+                    slogu(crate::mouse::lines() as u64);
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(bxp, r4 - 5, 26, 24, mx, my) {
+                if crate::mouse::lines_up() {
+                    slog("[mouse] lines=");
+                    slogu(crate::mouse::lines() as u64);
+                    slog("\n");
+                }
                 return;
             }
         }
@@ -4993,6 +5285,9 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
     }
     if crate::wfa::open() {
         crate::wfa::draw(g, uw, uh);
+    }
+    if unsafe { RIPPLE_T0 != 0 } {
+        draw_ripple(g);
     }
     draw_cursor(g, st.mx, st.my);
     unsafe { present_full(g); }

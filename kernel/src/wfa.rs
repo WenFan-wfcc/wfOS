@@ -602,6 +602,16 @@ pub fn click(mx: i32, my: i32, uw: i32, uh: i32) -> bool {
     }
 }
 
+pub fn wheel(d: i32) -> bool {
+    unsafe {
+        if WI != S_PERM {
+            return false;
+        }
+        LSCROLL = (LSCROLL + d).clamp(0, 96);
+        true
+    }
+}
+
 pub fn key(sc: u8) -> bool {
     if sc & 0x80 != 0 { return false; }
     unsafe {

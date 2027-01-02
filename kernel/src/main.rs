@@ -22,6 +22,7 @@ mod ttf;
 mod office;
 
 mod mm;
+mod mouse;
 mod ata;
 mod ahci;
 mod inst;

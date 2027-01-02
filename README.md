@@ -134,6 +134,7 @@ banner=云端推送的一句话
 - 文凡聊天 `wfc.chat` 为签名 `app` 包，含 96×96 图标、主题与 6 条快捷短语；安装后可在“我 → 主题”切换晨曦配色，短语可插入会话输入框。
 - 自动化/调试快捷键：桌面 `Ctrl+Alt+W` 打开内置聊天 WFA 进入安装向导；向导内 Enter 下一页、`U/R/D` 选择升级/修复/卸载、`Y` 确认卸载、完成页 `O` 立即打开。QMP 截图/键盘封装见 [docs/自动化测试通道.md](docs/自动化测试通道.md)。
 - 桌面图标采用 Win11 风格 96×96 网格（48 图标 + 8 上距 + 两行 16 字体 + 8 下距），首格 (8,8)，列优先排布；拖动实时 `grid_snap()` 吸附，只重画旧格+新格。`Ctrl+Alt+G` 可切换调试网格线。证据见 [docs/evidence-desktop-grid/README.md](docs/evidence-desktop-grid/README.md)。
+- 鼠标逻辑：指针加速移植 Apple 开源 IOHIDFamily 默认加速度表（低速精细、快速加速）；设置 →「鼠标和其他设备」可调指针速度 0.5×–2.0×、滚轮方向（自然/传统）、每次滚动 1–10 行、按 Ctrl 显示定位涟漪（默认开）。IntelliMouse 4 字节滚轮已接入 WFA/WFO；设置目前仅会话内生效（WFS 只读）。证据与用法见 [docs/evidence-mouse/README.md](docs/evidence-mouse/README.md)、[docs/自动化测试通道.md](docs/自动化测试通道.md)。
 
 ## 设置 › 可选功能
 

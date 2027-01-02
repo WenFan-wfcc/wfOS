@@ -10,6 +10,7 @@
 """
 import argparse
 import json
+import math
 import os
 import sys
 import time
@@ -20,6 +21,35 @@ from wfos_auto import QMP
 from input_probe import cursor_detect, diff_regions, load, save_opt
 
 EV = 'docs/evidence-input'
+
+# 与 kernel/src/mouse.rs 相同的 Apple 默认加速度表（Q16.16，已按 400dpi/67Hz 与 96/67 归一化）。
+# PS/2 相对注入默认按 1.0× 验证；绝对邮箱不经过此曲线。
+ACCEL_POINTS = [
+    (0, 0), (173056, 35213), (1685426, 1549388), (4695116, 8920721),
+    (8968877, 13052423), (11436823, 13944495), (13483408, 14085349),
+    (14235832, 14085349), (14867868, 14085349), (15650388, 14085349),
+]
+
+
+def accel_step(dx, dy, ax=0, ay=0, speed_q16=65536):
+    """返回 (整数增量x, 整数增量y, 新余数x, 新余数y)，与内核 mouse::accel 一致。"""
+    v = max(1, math.isqrt(dx * dx + dy * dy))
+    vq = v << 16
+    if vq >= ACCEL_POINTS[-1][0]:
+        yq = ACCEL_POINTS[-1][1]
+    else:
+        i = 1
+        while i < len(ACCEL_POINTS) - 1 and vq > ACCEL_POINTS[i][0]:
+            i += 1
+        x0, y0 = ACCEL_POINTS[i - 1]
+        x1, y1 = ACCEL_POINTS[i]
+        yq = y0 + (y1 - y0) * (vq - x0) // (x1 - x0)
+    gain = ((yq << 16) // vq) * speed_q16 >> 16
+    ox = dx * gain + ax
+    oy = dy * gain + ay
+    ix = ox >> 16
+    iy = oy >> 16
+    return ix, iy, ox - (ix << 16), oy - (iy << 16)
 
 
 class Driver:
@@ -372,21 +402,30 @@ def keyboard(d):
 
 
 def ps2(d):
-    """真实 PS/2 路径：QMP input-send-event rel。"""
+    """真实 PS/2 路径：QMP input-send-event rel（默认 1.0× macOS 加速曲线）。
+
+    主机注入坐标与预期像素位移按 ACCEL_POINTS 计算；每次只发一个轴，避免 QMP
+    多个 rel 事件在 PS/2 队列里合并成一个包造成模型歧义。请在刚启动的默认
+    设置下运行；若已在设置里改过指针速度，需先恢复 1.0×。
+    """
     cx, cy = d.geom()['center']
     d.move(cx, cy, 0.4)
     before, c0 = d.shot('%s-ps2-start.png' % d.env)
-    deltas = [(100, 0), (0, 100), (-200, -100)]
+    # 每轴保持在 PS/2 单包范围（±127）内；QEMU 会把 -200 这类大 rel 拆成多个包，
+    # 每个包分别经过 macOS 加速曲线，不能再按“总位移 -200”线性预期。
+    deltas = [(100, 0), (0, 100), (-100, 0), (0, -100)]
     cur = c0[:2] if c0 else None
+    ax = ay = 0
     for i, (dx, dy) in enumerate(deltas):
-        d.raw('input-send-event', {'events': [{'type': 'rel', 'data': {'axis': 'x', 'value': dx}},
-                                              {'type': 'rel', 'data': {'axis': 'y', 'value': dy}}]})
+        ev = {'type': 'rel', 'data': {'axis': 'x' if dx else 'y', 'value': dx if dx else dy}}
+        d.raw('input-send-event', {'events': [ev]})
         time.sleep(0.7)
         after, c = d.shot('%s-ps2-rel%d.png' % (d.env, i + 1))
-        exp = [cur[0] + dx, cur[1] + dy] if cur else None
+        ix, iy, ax, ay = accel_step(dx, dy, ax, ay)
+        exp = [cur[0] + ix, cur[1] + iy] if cur else None
         err = ((c[0] - exp[0]) ** 2 + (c[1] - exp[1]) ** 2) ** 0.5 if c and exp else None
         rec = {'frame': '%s-ps2-rel%d.png' % (d.env, i + 1),
-               'action': 'QMP rel dx=%d dy=%d' % (dx, dy), 'from': cur,
+               'action': 'QMP rel dx=%d dy=%d（macOS 加速 1.0×）' % (dx, dy), 'from': cur,
                'expected': exp, 'cursor': c[:2] if c else None, 'error_px': err,
                'diff_px': diff_regions(before, after)[0]}
         d.results.append(rec); print('PS2', json.dumps(rec))
