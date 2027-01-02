@@ -137,6 +137,7 @@ banner=云端推送的一句话
 - 鼠标逻辑：指针加速移植 Apple 开源 IOHIDFamily 默认加速度表（低速精细、快速加速）；设置 →「鼠标和其他设备」可调指针速度 0.5×–2.0×、滚轮方向（自然/传统）、每次滚动 1–10 行、按 Ctrl 显示定位涟漪（默认开）。IntelliMouse 4 字节滚轮已接入 WFA/WFO；设置目前仅会话内生效（WFS 只读）。证据与用法见 [docs/evidence-mouse/README.md](docs/evidence-mouse/README.md)、[docs/自动化测试通道.md](docs/自动化测试通道.md)。
 - 默认应用图标：内置 11 个应用统一重绘为 macOS 风格彩色渐变圆角底板（56×56、圆角 15）+ 居中白色符号；桌面、开始菜单、搜索、Dock、任务栏共用同一套图形（`glyph_apple()` / `mini_apple()`）。开始菜单未安装的聊天不再留下空位。证据见 [docs/evidence-icons/README.md](docs/evidence-icons/README.md)。
 - 故障屏（蓝屏）：内核 panic 与内核态 CPU 异常统一进入简洁蓝屏——深蓝底、`: (`、标题、停止代码（`KERNEL_PANIC` / `CPU_EXCEPTION`）、文件:行或简短原因、重启提示，并同步串口；不堆寄存器/长错误码。实现 `kernel/src/bsod.rs`，证据见 [docs/evidence-bsod/README.md](docs/evidence-bsod/README.md)。
+- WFA 签名信任根：内核只信 `kernel/src/wfa_key.rs` 中的主人发布公钥（RSA-2048）；私钥在仓库外 `owner-keys/`，不回退开发密钥。`build.sh`/`mkwwfa.py` 自动优先 owner 密钥，安装向导显示“主人发布签名有效”。旧开发密钥签的包会被拒绝。说明见 [docs/签名与信任根.md](docs/签名与信任根.md)，实测见 [docs/evidence-signing/README.md](docs/evidence-signing/README.md)。
 
 ## 设置 › 可选功能
 

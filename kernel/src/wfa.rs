@@ -111,7 +111,7 @@ pub fn err_text(e: u8) -> &'static str {
         ERR_SHA => "SHA-256 校验失败：包内容被篡改或损坏",
         ERR_NOSIG => "缺少签名段，未签名的安装包已拒绝安装",
         ERR_SIGALG => "不支持的签名算法（需要 rsa2048-sha256-pkcs1v15）",
-        ERR_SIG => "签名校验失败：包被篡改或不是受信任开发密钥签名",
+        ERR_SIG => "签名校验失败：包被篡改，或不是主人发布密钥签名",
         ERR_SYS => "最低系统版本不满足，当前系统为 2.1.1",
         ERR_PERM => "清单包含未知权限项",
         ERR_DEP => "缺少依赖应用，请先安装依赖包",
@@ -207,7 +207,7 @@ pub fn parse(buf: &[u8]) -> Pkg {
     p.sig_present = true;
     if !eq(&p.alg[..p.algn as usize], b"rsa2048-sha256-pkcs1v15") { p.err = ERR_SIGALG; return p; }
     let sig = &buf[body_end..body_end + sig_len];
-    p.sig_ok = crate::rsa::verify(&DEV_N, &DEV_E, sig, &buf[..body_end]);
+    p.sig_ok = crate::rsa::verify(&RELEASE_N, &RELEASE_E, sig, &buf[..body_end]);
     if !p.sig_ok { p.err = ERR_SIG; return p; }
     p.err = ERR_OK;
     p
@@ -391,7 +391,7 @@ pub fn draw(g: &Screen, uw: i32, uh: i32) {
             g.text(x+188,y+142,ver,0x0007C160);
             g.text(x+188,y+164,"厂商：",0x007E8A99); g.text(x+240,y+164,vendor,0x001A1F27);
             g.text(x+188,y+188,"签名状态：",0x007E8A99);
-            g.circle(x+276,y+196,5,0x0007C160); g.text(x+288,y+188,"开发签名有效（RSA-2048 / SHA-256）",0x0007C160);
+        g.circle(x+276,y+196,5,0x0007C160); g.text(x+288,y+188,"主人发布签名有效（RSA-2048 / SHA-256）",0x0007C160);
             let ds=unsafe{core::str::from_utf8_unchecked(&p.desc[..p.descn as usize])};
             if !ds.is_empty(){ g.text(x+60,y+260,ds,0x007E8A99); }
             g.round(x+56,y+316,w-112,92,12,0x00F6F9FC);

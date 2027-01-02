@@ -31,6 +31,14 @@ def die(msg):
 
 
 def key_path_default():
+    env = os.environ.get('WFOS_SIGNING_KEY')
+    if env and os.path.isfile(env):
+        return env
+    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for owner in (os.path.normpath(os.path.join(base, '..', 'owner-keys', 'wfos-release-key.json')),
+                  os.path.normpath(os.path.join(base, 'owner-keys', 'wfos-release-key.json'))):
+        if os.path.isfile(owner):
+            return owner
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dev-signing-key.json')
 
 
@@ -39,7 +47,7 @@ def load_key(path):
         k = json.load(open(path, encoding='utf-8'))
         return int(k['n'], 16), int(k['e'], 16), int(k['d'], 16)
     except Exception as e:
-        die('无法读取开发签名密钥：%s' % e)
+        die('无法读取签名密钥：%s' % e)
 
 
 def rsa_sign(n, d, data):

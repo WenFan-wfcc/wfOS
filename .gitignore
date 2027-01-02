@@ -6,3 +6,6 @@ kernel/src/font.rs
 账号.txt
 
 __pycache__/
+
+# 主人发布私钥（仓库外，禁止入库）
+owner-keys/

@@ -66,7 +66,14 @@ python3 tools/mkpe.py 32 "$OUT/d32.bin" "$OUT/demo32.exe" >&2
 printf 'wfOS x64\n兼容层演示：demo.exe 为 PE32+，demo32.exe 为 PE32，两者均真实运行\n' > "$OUT/readme-x64.txt"
 
 echo "== 打包 WFA 应用包 ==" >&2
-python3 tools/mkwwfa.py build "packages/文凡聊天" -o "$OUT/文凡聊天-1.0.0.wfa" --sign --verify >&2
+SIGN_KEY="${WFOS_SIGNING_KEY:-}"
+if [ -z "$SIGN_KEY" ] && [ -f "$ROOT/../owner-keys/wfos-release-key.json" ]; then SIGN_KEY="$ROOT/../owner-keys/wfos-release-key.json"; fi
+if [ -z "$SIGN_KEY" ] && [ -f "$ROOT/owner-keys/wfos-release-key.json" ]; then SIGN_KEY="$ROOT/owner-keys/wfos-release-key.json"; fi
+if [ -z "$SIGN_KEY" ]; then
+  SIGN_KEY="$ROOT/tools/dev-signing-key.json"
+  echo "警告：未找到 owner-keys/wfos-release-key.json，使用开发密钥签名；内核只信主人发布密钥，此包不会被生产内核接受" >&2
+fi
+python3 tools/mkwwfa.py build "packages/文凡聊天" -o "$OUT/文凡聊天-1.0.0.wfa" --key "$SIGN_KEY" --sign --verify >&2
 
 python3 tools/mkwfs64.py "$OUT/ramdisk.wfs" 44 \
   "hello.wfx=$OUT/hello.wfx" "pehost.wfx=$OUT/pehost.wfx" "attack.wfx=$OUT/attack.wfx" \
