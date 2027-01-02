@@ -9,6 +9,7 @@
 - 2.2 开发线最终 ISO：`wfos-hda.iso`，sha256 `c50b5f4a0e7ff824c26ddb7ed859ba8fdb5f5ac0a313faeaca31a79bcb12f5d5`（2,799,616 B，kernel.bin 576,304 B），对应 `main` 最新提交（见 `git log`）。
 - **已完成且实测**：配置盘 v3 + WFA 包体持久化 + NVMe 配置盘；NVMe、USB UHCI+HID（含两级 Hub）、Intel HDA 音频（启动三音提示音经 WAV 录制验证）驱动；ACPI 表发现、PCI 资源与驱动绑定；WFA/驱动清单/商店目录/镜像清单 owner 签名；UEFI 启动验签（三组篡改拒绝）；商店三层签名目录与文凡聊天 WFA 安装/重启/恢复/修复/卸载闭环；PS/2 与 USB HID 输入。
 - **未完成（不要当成已支持）**：微信/QQ/WPS/钉钉/抖音只登记官方来源，**未适配、当前不能运行**；完整驱动框架（AML/IRP/PnP/电源/IOMMU/用户态宿主）、WiFi/GPU、xHCI/EHCI、WFS 可写、BIOS 路径验签、Secure Boot/TPM、第一方截图/音乐播放器等仍未做；内置**计算器**与**记事本（配置盘双副本持久化）**已新增并实测。
+- WFO 浏览器内核维护（2027-01-02 晚）：修复链接焦点按实际链接数循环、导航历史满 12 条覆盖/焦点未重置、卡片正文硬截断（改整行宽自动换行）；新增 `wfo://status` 现状与支持页；SeaBIOS 实测导航/返回/前进/卡片换行，OVMF 冒烟通过；证据见 [docs/evidence-wfo-20270102/README.md](docs/evidence-wfo-20270102/README.md)。
 - 第一方记事本（2027-01-02 晚）：新增内置「记事本」（桌面/开始菜单/搜索/窗口，ASCII 编辑、Enter/退格/Ctrl+S；LBA1 主副本 + LBA2 备份，重启恢复；损坏主副本自动回退备份）；实测证据见 [docs/evidence-note-20270102/README.md](docs/evidence-note-20270102/README.md)。
 - 第一方计算器（2027-01-02）：新增内置「计算器」（桌面图标/开始菜单/Win+Q 搜索/窗口），整数四则、C/退格/键盘输入、除零 Error；实测证据见 [docs/evidence-calc-20270102/README.md](docs/evidence-calc-20270102/README.md)。
 - 逐项清单与证据索引：[docs/2.2-交付与边界.md](docs/2.2-交付与边界.md)。交接包：`M:\WFOS\handoff` / `M:\WFOS\handoff-2.2-20270102-hda.zip`。

@@ -9,12 +9,13 @@ const LINK: u32 = 0x001A_6FE0;
 const CARD: u32 = 0x00F7_FAFD;
 const BAR: u32 = 0x001A_6FE0;
 
-const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a>";
+const P0: &str = "<h1>Novara</h1><p>WFO 引擎 · 自研排版与自绘 · 不依赖任何现成内核</p><h2>引擎能力</h2><row a=\"文档流排版\" b=\"块级自上而下，行内按字宽换行\"/><row a=\"样式继承\" b=\"标题正文链接继承颜色行高\"/><row a=\"超链接导航\" b=\"点击跳转，可后退与前进\"/><h2>继续浏览</h2><a href=\"engines\">→ 引擎吸收了哪些设计理念</a><a href=\"compat\">→ Windows 软件兼容层</a><a href=\"status\">→ wfOS 2.2 现状与支持</a>";
 const P1: &str = "<h1>引擎理念</h1><p>WFO 的代码全部自研，排版模型参考了主流引擎公开的设计思路。</p><row a=\"文档流\" b=\"参考 Blink：块级与行内两类盒\"/><row a=\"样式继承\" b=\"参考 Gecko：父样式向下继承\"/><row a=\"增量重排\" b=\"参考 WebKit：脏区域优先重排\"/><row a=\"分段布局\" b=\"参考 Servo：布局可分段并行\"/><row a=\"自有实现\" b=\"解析器与绘制器为自写代码\"/><row a=\"属性化标签\" b=\"row 卡片由属性生成\"/><h2>边界</h2><p>当前支持标题、段落、卡片、链接、分隔线与滚动，脚本与外部样式表尚未接入。</p><a href=\"start\">→ 返回首页</a>";
+const P3: &str = "<h1>wfOS 2.2 现状与支持</h1><p>以下只列实际已验证能力与边界，未完成项不写成已支持。</p><row a=\"已完成\" b=\"配置盘 v3/WFA、NVMe、UHCI Hub、HDA 提示音、签名与 UEFI 验签\"/><row a=\"第一方应用\" b=\"计算器、记事本（配置盘 LBA1/2 双副本持久化）\"/><row a=\"未完成\" b=\"微信/QQ/WPS/钉钉/抖音未适配、WFS 只读、xHCI/EHCI、BIOS 验签\"/><h2>支持</h2><p>爱发电 wfccpan：ifdian.net/a/wfccpan · B 站：space.bilibili.com/3546867283528001</p><row a=\"下载/源码\" b=\"64.176.222.138 · github.com/WenFan-wfcc/wfOS\"/><a href=\"start\">→ 返回首页</a>";
 const P2: &str = "<h1>Windows 软件兼容层</h1><p>系统内置 PE 加载器，可直接运行真实的 Win32 / Win64 程序。</p><row a=\"PE32 / PE64\" b=\"已支持，含重定位与导入表\"/><row a=\"系统库桩\" b=\"143 项，覆盖 kernel32 等\"/><row a=\"注册表\" b=\"26 条 Win10 同代键值\"/><row a=\"浏览器方案\" b=\"兼容层直跑 Windows 版\"/><h2>当前卷内的 PE 程序</h2><exe/><a href=\"run\">→ 通过兼容层启动</a><a href=\"start\">→ 返回首页</a>";
 
-const PAGES: [&str; 3] = [P0, P1, P2];
-const ADDRS: [&str; 3] = ["wfo://start", "wfo://engines", "wfo://compat"];
+const PAGES: [&str; 4] = [P0, P1, P2, P3];
+const ADDRS: [&str; 4] = ["wfo://start", "wfo://engines", "wfo://compat", "wfo://status"];
 
 const LK0: Lk = Lk { id: 0, x: 0, y: 0, w: 0, h: 0 };
 
@@ -80,8 +81,35 @@ fn link_id(h: &str) -> u8 {
         "start" => 0,
         "engines" => 1,
         "compat" => 2,
-        "run" => 3,
-        _ => 4,
+        "status" => 3,
+        "run" => 4,
+        _ => 5,
+    }
+}
+
+fn next_focus(cur: usize, n: usize) -> usize {
+    if n == 0 { 0 } else { (cur + 1) % n }
+}
+
+fn nav_to(id: usize) {
+    unsafe {
+        if HP + 1 < 12 {
+            HIST[HP] = CUR as u8;
+            HP += 1;
+            HIST[HP] = id as u8;
+        } else {
+            let mut i = 1usize;
+            while i < 12 {
+                HIST[i - 1] = HIST[i];
+                i += 1;
+            }
+            HP = 11;
+            HIST[11] = id as u8;
+        }
+        HN = HP + 1;
+        CUR = id;
+        SCROLL = 0;
+        FOC = 0;
     }
 }
 
@@ -202,23 +230,40 @@ impl<'a> Ctx<'a> {
     fn card(&mut self, a: &str, b: &str) {
         self.nl();
         self.cy += 2;
-        let h = 26;
+        let pad = 5i32;
+        let lh = 16i32;
+        let maxw = (self.w - 20).max(40);
+        // 先计算 b 在整行宽度下需要几行（不再在中点硬截断）
+        let mut lines = 1i32;
+        let mut lw = 0i32;
+        for ch in b.chars() {
+            let adv = font::advance(ch as u32);
+            if lw > 0 && lw + adv > maxw {
+                lines += 1;
+                lw = 0;
+            }
+            lw += adv;
+        }
+        let h = pad + 14 + lines * lh + pad - 2;
         if self.cy >= self.ytop - h && self.cy + h <= self.ybot {
             self.g.round(self.x, self.cy, self.w, h, 6, CARD);
-            self.g.text(self.x + 10, self.cy + 5, a, INK);
-            let bx = self.x + self.w / 2 - 8;
-            let room = self.x + self.w - 14 - bx;
-            let mut cut = 0;
-            let mut acc = 0;
-            for ch in b.chars() {
+            self.g.text(self.x + 10, self.cy + pad, a, INK);
+            let mut by = self.cy + pad + 17;
+            let mut start = 0usize;
+            let mut xw = 0i32;
+            for (i, ch) in b.char_indices() {
                 let adv = font::advance(ch as u32);
-                if acc + adv > room {
-                    break;
+                if xw > 0 && xw + adv > maxw {
+                    self.g.text(self.x + 10, by, &b[start..i], SUB);
+                    by += lh;
+                    start = i;
+                    xw = 0;
                 }
-                acc += adv;
-                cut += ch.len_utf8();
+                xw += adv;
             }
-            self.g.text(bx, self.cy + 5, &b[..cut], SUB);
+            if start < b.len() {
+                self.g.text(self.x + 10, by, &b[start..], SUB);
+            }
         }
         self.cy += h + 3;
         self.cx = self.x;
@@ -365,6 +410,7 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
                     HP -= 1;
                     CUR = HIST[HP] as usize;
                     SCROLL = 0;
+                    FOC = 0;
                 }
             }
             return true;
@@ -375,6 +421,7 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
                     HP += 1;
                     CUR = HIST[HP] as usize;
                     SCROLL = 0;
+                    FOC = 0;
                 }
             }
             return true;
@@ -397,23 +444,14 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
         }
     }
     if hit_id != 255 {
-        if hit_id == 3 {
+        if hit_id == 4 {
             launch();
             return true;
         }
-        if hit_id == 4 {
+        if hit_id == 5 {
             return true;
         }
-        unsafe {
-            HIST[HP] = CUR as u8;
-            if HP + 1 < 12 {
-                HP += 1;
-                HIST[HP] = hit_id;
-                HN = HP + 1;
-            }
-            CUR = hit_id as usize;
-            SCROLL = 0;
-        }
+        nav_to(hit_id as usize);
         return true;
     }
     let top = y + 120;
@@ -431,36 +469,29 @@ pub fn click(mx: i32, my: i32, x: i32, y: i32, _w: i32, h: i32) -> bool {
 }
 
 fn activate(id: u8) -> bool {
-    if id == 3 {
+    if id == 4 {
         launch();
         return true;
     }
-    if id > 2 {
+    if id > 3 {
         return true;
     }
-    unsafe {
-        HIST[HP] = CUR as u8;
-        if HP + 1 < 12 {
-            HP += 1;
-            HIST[HP] = id;
-            HN = HP + 1;
-        }
-        CUR = id as usize;
-        SCROLL = 0;
-        FOC = 0;
-    }
+    nav_to(id as usize);
     true
 }
 
 pub fn key(k: u8) -> bool {
     match k {
         1 => {
-            unsafe { FOC = (FOC + 1) % 8 };
+            unsafe { FOC = next_focus(FOC, LN) };
             true
         }
         2 => {
             let mut id = 255u8;
             unsafe {
+                if LN > 0 && FOC >= LN {
+                    FOC = 0;
+                }
                 if FOC < LN {
                     id = LKS[FOC].id;
                 }
@@ -520,20 +551,25 @@ pub fn selftest() -> (usize, usize) {
     } else {
         bad += 1;
     }
-    if link_id("engines") == 1 && link_id("../etc/passwd") == 4 && link_id("") == 4 {
+    if link_id("engines") == 1 && link_id("status") == 3 && link_id("run") == 4 && link_id("../etc/passwd") == 5 && link_id("") == 5 {
         pass += 1;
     } else {
         bad += 1;
     }
     let mut i = 0;
     let mut ok = true;
-    while i < 3 {
+    while i < PAGES.len() {
         if !PAGES[i].starts_with("<h1>") || PAGES[i].len() > 1400 {
             ok = false;
         }
         i += 1;
     }
     if ok {
+        pass += 1;
+    } else {
+        bad += 1;
+    }
+    if next_focus(0, 0) == 0 && next_focus(7, 12) == 8 && next_focus(11, 12) == 0 && next_focus(0, 3) == 1 {
         pass += 1;
     } else {
         bad += 1;
