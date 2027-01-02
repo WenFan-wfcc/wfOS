@@ -140,6 +140,7 @@ banner=云端推送的一句话
 - WFA 签名信任根：内核只信 `kernel/src/wfa_key.rs` 中的主人发布公钥（RSA-2048）；私钥在仓库外 `owner-keys/`，不回退开发密钥。`build.sh`/`mkwwfa.py` 自动优先 owner 密钥，安装向导显示“主人发布签名有效”。旧开发密钥签的包会被拒绝。说明见 [docs/签名与信任根.md](docs/签名与信任根.md)，实测见 [docs/evidence-signing/README.md](docs/evidence-signing/README.md)。
 - 持久化地基：`kernel/src/persist.rs` 在 ATA/AHCI 主盘 LBA 0 写带 `WFCFG001` 魔数/版本/FNV 校验的配置扇区，启动恢复鼠标速度、滚轮方向/行数、Ctrl 涟漪；只对已带魔数或全零小盘（≤2MB）启用，不误写大硬盘。测试用 1MB 配置盘：保存后重启 `[cfg] loaded speed=1.25× natural=0 lines=4 ripple=0`。证据见 [docs/evidence-persist/README.md](docs/evidence-persist/README.md)。
 - 内置驱动注册/签名清单：`drivers/builtin.txt` 列出真实内置的 5 项（VBE/GOP、PS/2、ATA/AHCI、e1000/RTL8139、配置盘）与规划中 5 项；构建时 owner 私钥签清单，启动验签（`[drv] builtin=5 planned=5 owner_sig=1`），设置 →「设备与驱动」可视化。证据见 [docs/evidence-drivers/README.md](docs/evidence-drivers/README.md)。这不是完整驱动框架，USB HID/NVMe/HDA/WiFi/GPU 仍为规划。
+- 应用商店 2.0 目录：`store/catalog.txt` 三层——内置应用 9 个、已支持 WFA（文凡聊天）、国民级软件 5 个（微信/QQ/WPS/钉钉/抖音，均标注“官网获取（适配中）”与官方域名）；owner 签名后启动验签（`[catalog] builtin=9 wfa=1 official=5 owner_sig=1`），商店离线显示签名目录。官网安装包尚未适配运行，仅目录登记。证据见 [docs/evidence-store/README.md](docs/evidence-store/README.md)。
 
 ## 设置 › 可选功能
 

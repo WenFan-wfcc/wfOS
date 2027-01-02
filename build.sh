@@ -26,6 +26,9 @@ fi
 if [ -f drivers/builtin.txt ]; then
   python3 tools/sign_driver_manifest.py drivers/builtin.txt kernel/src/driver_manifest.rs >&2
 fi
+if [ -f store/catalog.txt ]; then
+  python3 tools/sign_store_catalog.py store/catalog.txt kernel/src/store_catalog.rs >&2
+fi
 
 build_crate() { # $1 目录  $2 链接脚本  $3 ELF 名  [$4 target json]
   local tj=${4:-$TARGET}

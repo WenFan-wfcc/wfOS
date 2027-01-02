@@ -1,0 +1,15 @@
+builtin|设置|系统|内置|本机|系统设置与鼠标/滚轮
+builtin|此电脑|系统|内置|本机|文件、磁盘与设备
+builtin|文凡 OS|网络|内置|本机|WFO 浏览器
+builtin|应用商店|系统|内置|本机|签名软件目录
+builtin|文凡 Office|办公|内置|本机|文档查看
+builtin|图片查看器|图像|内置|本机|PNG 查看
+builtin|3D 演示|图形|内置|本机|3D 软件渲染
+builtin|命令行|开发|内置|本机|wfOS 命令行
+builtin|文凡安全|安全|内置|本机|本地安全扫描
+wfa|文凡聊天|社交|已支持|内置 WFA|主人签名 WFA 包
+official|微信|社交|官网获取（适配中）|pc.weixin.qq.com|官网安装包适配中，当前仅官方入口
+official|QQ|社交|官网获取（适配中）|im.qq.com|官网安装包适配中，当前仅官方入口
+official|WPS Office|办公|官网获取（适配中）|www.wps.cn|官网安装包适配中，当前仅官方入口
+official|钉钉|办公|官网获取（适配中）|www.dingtalk.com|官网安装包适配中，当前仅官方入口
+official|抖音|视频|官网获取（适配中）|www.douyin.com|官网安装包适配中，当前仅官方入口

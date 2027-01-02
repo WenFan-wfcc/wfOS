@@ -3038,7 +3038,7 @@ fn stage_color(st: &str) -> (u32, u32) {
     }
 }
 
-fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+fn store_legacy(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     if crate::store::state() == 0 {
         crate::store::refresh();
     }
@@ -3108,6 +3108,67 @@ fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
         g.text(x + 24, by, "点条目看说明 · 清单只能由云端控制", DIM);
         g.text(x + 24, by + 20, "兼容度由 PE 导入分析实测，缺项会在详情里列出", DIM);
     }
+}
+
+fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    let (_b, _w, _o, ok) = crate::catalog::init();
+    g.text(x + 24, y + 46, "应用商店", ACC);
+    g.text(x + 110, y + 46, if ok { "主人签名目录有效" } else { "目录签名无效" }, if ok { GREEN } else { RED });
+    g.hline(x + 24, y + 72, w - 48, LINE);
+    let cx0 = x + 24;
+    let mut cy = y + 84;
+    g.text(cx0, cy, "内置应用", ACC);
+    cy += 22;
+    let mut bi = 0usize;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "builtin" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let col = bi % 2;
+        let row = bi / 2;
+        let xx = cx0 + col as i32 * ((w - 48) / 2);
+        g.text(xx, cy + row as i32 * 22, nm, FG);
+        bi += 1;
+    }
+    cy += ((bi + 1) / 2) as i32 * 22 + 8;
+    g.text(cx0, cy, "已支持 WFA", ACC);
+    cy += 22;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "wfa" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let cat = it.next().unwrap_or("").trim();
+        let st = it.next().unwrap_or("").trim();
+        g.text(cx0, cy, nm, FG);
+        g.text(cx0 + 140, cy, cat, DIM);
+        g.text(cx0 + 210, cy, st, GREEN);
+        cy += 22;
+    }
+    cy += 8;
+    g.text(cx0, cy, "国民级软件 · 官网源", ACC);
+    cy += 22;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "official" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let cat = it.next().unwrap_or("").trim();
+        let st = it.next().unwrap_or("").trim();
+        let src = it.next().unwrap_or("").trim();
+        g.text(cx0, cy, nm, FG);
+        g.text(cx0 + 140, cy, cat, DIM);
+        g.text(cx0 + 210, cy, st, AMBER);
+        g.text(cx0 + 380, cy, src, DIM);
+        cy += 24;
+    }
+    g.hline(x + 24, y + h - 62, w - 48, LINE);
+    g.text(x + 24, y + h - 46, "官网软件只登记官方来源；安装包适配中，不表示已能运行。", DIM);
+    g.text(x + 24, y + h - 26, "内置/已支持条目随镜像提供；目录由主人发布密钥签名。", DIM);
 }
 
 static mut DOC_TXT: Option<&'static str> = None;

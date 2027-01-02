@@ -5,6 +5,7 @@ mod arch;
 mod console;
 mod bsod;
 mod drivers;
+mod catalog;
 mod desktop;
 mod font;
 mod inflate;
@@ -313,6 +314,18 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slogu(b as u64);
         desktop::slog(" planned=");
         desktop::slogu(p as u64);
+        desktop::slog(" owner_sig=");
+        desktop::slogu(ok as u64);
+        desktop::slog("\n");
+    }
+    {
+        let (b, w, o, ok) = catalog::init();
+        desktop::slog("[catalog] builtin=");
+        desktop::slogu(b as u64);
+        desktop::slog(" wfa=");
+        desktop::slogu(w as u64);
+        desktop::slog(" official=");
+        desktop::slogu(o as u64);
         desktop::slog(" owner_sig=");
         desktop::slogu(ok as u64);
         desktop::slog("\n");
