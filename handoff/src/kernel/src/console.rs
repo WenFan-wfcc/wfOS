@@ -115,7 +115,7 @@ pub fn init(fb: *mut u32, w: u32, h: u32, pitch: u32) {
     clear();
 }
 
-fn fill(x: u32, y: u32, w: u32, h: u32, color: u32) {
+pub fn fill(x: u32, y: u32, w: u32, h: u32, color: u32) {
     unsafe {
         let c = &*(&raw const CON);
         if c.fb.is_null() {

@@ -3,6 +3,11 @@
 #![no_main]
 mod arch;
 mod console;
+mod bsod;
+mod drivers;
+mod catalog;
+mod pci;
+mod acpi;
 mod desktop;
 mod font;
 mod inflate;
@@ -22,8 +27,12 @@ mod ttf;
 mod office;
 
 mod mm;
+mod mouse;
+mod persist;
 mod ata;
 mod ahci;
+mod nvme;
+mod uhci;
 mod inst;
 mod sec;
 mod net;
@@ -54,6 +63,8 @@ pub struct BootInfo {
     e820n: u32,
     e820a: u32,
     map_top: u64,
+    verified: u32,
+    rsdp: u64,
 }
 
 // 2.1.x 高位布局：内核 0x100000，页表 0x2000000，WFS 内存盘 0x2100000。
@@ -160,7 +171,11 @@ fn probe_disk() {
         DISK0_NPARTS = n;
     }
     console::puts("[disk] kind=");
-    console::puts(if d.kind == ata::Kind::Sata { "sata" } else { "ide" });
+    console::puts(match d.kind {
+        ata::Kind::Sata => "sata",
+        ata::Kind::Nvme => "nvme",
+        _ => "ide",
+    });
     console::puts(" lba48=");
     put_num(d.lba48 as u64);
     console::puts(" sectors=");
@@ -218,6 +233,12 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         }
     }
     probe_disk();
+    persist::load();
+    {
+        desktop::slog("[pkg] stored=");
+        desktop::slogu(persist::pkg_count() as u64);
+        desktop::slog("\n");
+    }
 
     if RAMDISK_SRC != RAMDISK {
         unsafe {
@@ -303,6 +324,60 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog(" FAIL\n");
     }
     {
+        let (b, p, ok) = drivers::init();
+        desktop::slog("[drv] builtin=");
+        desktop::slogu(b as u64);
+        desktop::slog(" planned=");
+        desktop::slogu(p as u64);
+        desktop::slog(" owner_sig=");
+        desktop::slogu(ok as u64);
+        desktop::slog("\n");
+    }
+    {
+        let bi = unsafe { &*(0x5000 as *const BootInfo) };
+        desktop::slog("[boot] uefi_verified=");
+        desktop::slogu(if bi.magic == 0x3446_4857 { bi.verified as u64 } else { 0 });
+        desktop::slog("\n");
+    }
+    {
+        let (b, w, o, ok) = catalog::init();
+        desktop::slog("[catalog] builtin=");
+        desktop::slogu(b as u64);
+        desktop::slog(" wfa=");
+        desktop::slogu(w as u64);
+        desktop::slog(" official=");
+        desktop::slogu(o as u64);
+        desktop::slog(" owner_sig=");
+        desktop::slogu(ok as u64);
+        desktop::slog("\n");
+    }
+    {
+        let n = pci::scan();
+        desktop::slog("[pci] devices=");
+        desktop::slogu(n as u64);
+        desktop::slog("\n");
+    }
+    {
+        let bi = unsafe { &*(0x5000 as *const BootInfo) };
+        acpi::set_hint(if bi.magic == 0x3446_4857 { bi.rsdp } else { 0 });
+        let n = acpi::init();
+        desktop::slog("[acpi] tables=");
+        desktop::slogu(n as u64);
+        desktop::slog(" xsdt=");
+        desktop::slogu(acpi::xsdt() as u64);
+        desktop::slog(" lapic=");
+        desktop::slogu(acpi::lapic() as u64);
+        desktop::slog(" ioapic=");
+        desktop::slogu(acpi::ioapic() as u64);
+        desktop::slog(" iso=");
+        desktop::slogu(acpi::iso() as u64);
+        desktop::slog(" hpet=");
+        desktop::slogu(acpi::has_hpet() as u64);
+        desktop::slog(" mcfg=");
+        desktop::slogu(acpi::has_mcfg() as u64);
+        desktop::slog("\n");
+    }
+    {
         let (p, f) = peinfo::selftest();
         desktop::slog("[pe] ");
         desktop::slogu(p as u64);
@@ -311,6 +386,22 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog(" FAIL\n");
     }
     unsafe { net::init() };
+    {
+        uhci::init();
+        let (k, m) = uhci::hid_present();
+        desktop::slog("[uhci] kbd=");
+        desktop::slogu(k as u64);
+        desktop::slog(" mouse=");
+        desktop::slogu(m as u64);
+        desktop::slog("\n");
+    }
+    {
+        desktop::slog("[drv] bound=");
+        desktop::slogu(pci::bound_count() as u64);
+        desktop::slog(" pci=");
+        desktop::slogu(pci::count() as u64);
+        desktop::slog("\n");
+    }
     {
         cloud::config();
     }
@@ -625,14 +716,9 @@ fn halt() -> ! {
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    console::wipe(0x0080_1010);
-    console::puts_color("系统遇到严重错误，已停止运行（硬件不受影响，重启即可）\n\n", 0x00FFE0E0);
-    console::puts_color("KERNEL PANIC ", 0x00FF6060);
-    if let Some(l) = info.location() {
-        console::puts(l.file());
-        console::putc(b':');
-        put_num(l.line() as u64);
-    }
-    console::puts("\n");
-    halt()
+    let (file, line) = match info.location() {
+        Some(l) => (l.file(), l.line()),
+        None => ("unknown", 0),
+    };
+    crate::bsod::show_at("KERNEL_PANIC", file, line)
 }

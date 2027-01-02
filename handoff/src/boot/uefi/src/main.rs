@@ -5,6 +5,12 @@
 
 use core::panic::PanicInfo;
 
+mod crypto;
+#[path = "../../../kernel/src/rsa.rs"]
+mod rsa;
+#[path = "../../../kernel/src/wfa_key.rs"]
+mod wfa_key;
+
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
     loop {}
@@ -36,6 +42,40 @@ static GOP_GUID: Guid = Guid {
     d3: 0x4a38,
     d4: [0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a],
 };
+static ACPI20_GUID: Guid = Guid {
+    d1: 0x8868e871,
+    d2: 0xe4f1,
+    d3: 0x11d3,
+    d4: [0xbc, 0x22, 0x00, 0x80, 0xc7, 0x3c, 0x88, 0x81],
+};
+static ACPI10_GUID: Guid = Guid {
+    d1: 0xeb9d2d30,
+    d2: 0x2d88,
+    d3: 0x11d3,
+    d4: [0x9a, 0x16, 0x00, 0x90, 0x27, 0x3f, 0xc1, 0x4d],
+};
+
+fn guid_eq(a: &Guid, b: &Guid) -> bool {
+    a.d1 == b.d1 && a.d2 == b.d2 && a.d3 == b.d3 && a.d4 == b.d4
+}
+
+/// 从 UEFI 系统配置表里取固件提供的 ACPI RSDP（优先 ACPI 2.0）。
+unsafe fn find_acpi_rsdp(st: *mut SystemTable) -> u64 {
+    let mut i = 0usize;
+    while i < (*st).n_tab {
+        let e = ((*st).tab as *const u8).add(i * 24);
+        let g = &*(e as *const Guid);
+        let p = core::ptr::read_unaligned(e.add(16) as *const u64);
+        if guid_eq(g, &ACPI20_GUID) {
+            return p;
+        }
+        if guid_eq(g, &ACPI10_GUID) && p != 0 {
+            return p;
+        }
+        i += 1;
+    }
+    0
+}
 
 #[repr(C)]
 pub struct Header {
@@ -196,6 +236,158 @@ fn out_hex(mut v: u64) {
     }
 }
 
+fn out_hash(h: &[u8; 32]) {
+    let hs = b"0123456789abcdef";
+    let mut i = 0;
+    while i < 32 {
+        out_b(hs[(h[i] >> 4) as usize]);
+        out_b(hs[(h[i] & 0xF) as usize]);
+        i += 1;
+    }
+}
+
+fn halt() -> ! {
+    loop {
+        unsafe {
+            core::arch::asm!("hlt", options(nomem, nostack));
+        }
+    }
+}
+
+fn field<'a>(p: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
+    let mut i = 0usize;
+    while i < p.len() {
+        let s = i;
+        while i < p.len() && p[i] != b'\n' {
+            i += 1;
+        }
+        let line = &p[s..i];
+        if line.len() > key.len() && &line[..key.len()] == key && line[key.len()] == b'=' {
+            return Some(&line[key.len() + 1..]);
+        }
+        i += 1;
+    }
+    None
+}
+
+fn unhex32(s: &[u8], out: &mut [u8; 32]) -> bool {
+    if s.len() != 64 {
+        return false;
+    }
+    let hv = |c: u8| -> Option<u8> {
+        match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            b'A'..=b'F' => Some(c - b'A' + 10),
+            _ => None,
+        }
+    };
+    let mut i = 0usize;
+    while i < 32 {
+        let hi = match hv(s[i * 2]) {
+            Some(v) => v,
+            None => return false,
+        };
+        let lo = match hv(s[i * 2 + 1]) {
+            Some(v) => v,
+            None => return false,
+        };
+        out[i] = (hi << 4) | lo;
+        i += 1;
+    }
+    true
+}
+
+fn size_eq(s: &[u8], v: usize) -> bool {
+    if s.is_empty() {
+        return false;
+    }
+    let mut x = 0usize;
+    for &c in s {
+        if !(b'0'..=b'9').contains(&c) {
+            return false;
+        }
+        x = match x.checked_mul(10).and_then(|y| y.checked_add((c - b'0') as usize)) {
+            Some(y) => y,
+            None => return false,
+        };
+    }
+    x == v
+}
+
+/// 用 owner 公钥验证 image.sig（RSA-2048 PKCS#1 v1.5 / SHA-256），再比对内核与内存盘的 SHA-256 与大小。
+unsafe fn verify_image(root: *mut FileProto, kn: usize, rn: usize) -> bool {
+    let sig_addr = 0x600000usize;
+    let mut nm = [0u16; 64];
+    wstr("\\image.sig", &mut nm);
+    let sn = load_file(root, &nm, sig_addr, 4096);
+    if sn < 16 + 256 {
+        out_s("[uefi] image signature FAIL: image.sig missing or too short\r\n");
+        return false;
+    }
+    let b = core::slice::from_raw_parts(sig_addr as *const u8, sn);
+    if &b[..8] != b"WFIMG001" {
+        out_s("[uefi] image signature FAIL: bad manifest magic\r\n");
+        return false;
+    }
+    let ver = u32::from_le_bytes([b[8], b[9], b[10], b[11]]);
+    let plen = u32::from_le_bytes([b[12], b[13], b[14], b[15]]) as usize;
+    if ver != 1 || plen == 0 || 16 + plen + 256 != sn {
+        out_s("[uefi] image signature FAIL: bad manifest layout\r\n");
+        return false;
+    }
+    let payload = &b[16..16 + plen];
+    let sig = &b[16 + plen..];
+    if !rsa::verify(&wfa_key::RELEASE_N, &wfa_key::RELEASE_E, sig, payload) {
+        out_s("[uefi] image signature FAIL: not signed by owner release key\r\n");
+        return false;
+    }
+    let ks = match field(payload, b"kernel_sha256") {
+        Some(v) => v,
+        None => return false,
+    };
+    let rs = match field(payload, b"ramdisk_sha256") {
+        Some(v) => v,
+        None => return false,
+    };
+    let mut kh_exp = [0u8; 32];
+    let mut rh_exp = [0u8; 32];
+    if !unhex32(ks, &mut kh_exp) || !unhex32(rs, &mut rh_exp) {
+        out_s("[uefi] image signature FAIL: malformed hash field\r\n");
+        return false;
+    }
+    let ksz = match field(payload, b"kernel_size") {
+        Some(v) => v,
+        None => return false,
+    };
+    let rsz = match field(payload, b"ramdisk_size") {
+        Some(v) => v,
+        None => return false,
+    };
+    if !size_eq(ksz, kn) || !size_eq(rsz, rn) {
+        out_s("[uefi] image signature FAIL: size does not match signed manifest\r\n");
+        return false;
+    }
+    let kb = core::slice::from_raw_parts(0x100000usize as *const u8, kn);
+    let kh = crypto::sha256(kb);
+    if kh != kh_exp {
+        out_s("[uefi] image signature FAIL: kernel SHA-256 mismatch (tampered?)\r\n");
+        return false;
+    }
+    let rb = core::slice::from_raw_parts(0x2100000usize as *const u8, rn);
+    let rh = crypto::sha256(rb);
+    if rh != rh_exp {
+        out_s("[uefi] image signature FAIL: ramdisk SHA-256 mismatch (tampered?)\r\n");
+        return false;
+    }
+    out_s("[uefi] image signature OK owner=1 kernel_sha256=");
+    out_hash(&kh);
+    out_s(" ramdisk_sha256=");
+    out_hash(&rh);
+    out_s("\r\n");
+    true
+}
+
 unsafe fn call3(f: usize, a: usize, b: usize, c: usize) -> Status {
     let p: extern "efiapi" fn(usize, usize, usize) -> Status = core::mem::transmute(f);
     p(a, b, c)
@@ -320,7 +512,22 @@ pub extern "efiapi" fn efi_main(image: usize, st: *mut SystemTable) -> Status {
             return 6;
         }
         wstr("\\ramdisk.wfs", &mut nm);
-        let rn = load_file(root, &nm, 0x2100000, 0xAC00);
+        let rn = load_file(root, &nm, 0x2100000, 0x40000);
+        if rn < 1024 {
+            out_s(" no ramdisk\r\n");
+            return 8;
+        }
+        if !verify_image(root, kn, rn) {
+            out_s("[uefi] boot refused: system image is not trusted\r\n");
+            halt();
+        }
+        // BOOTINFO+48：告诉内核“本次 UEFI 启动已完成 owner 镜像验签”
+        (0x5000usize as *mut u32).add(12).write(1);
+        let rsdp = find_acpi_rsdp(st);
+        (0x5000usize as *mut u64).add(7).write(rsdp);
+        out_s("[uefi] acpi_rsdp=0x");
+        out_hex(rsdp);
+        out_s("\r\n");
 
         let pt = 0x2000000usize as *mut u64;
         let mut i = 0usize;

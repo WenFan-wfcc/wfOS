@@ -1,34 +1,41 @@
-# 当前状态（2027-01-01）
+# 当前状态（2027-01-02，2.2 开发线）
 
-版本基线：2.1.2 开发线，main `cc12613`。本文件是内核体积、内存盘容量、内存布局数字的**唯一权威来源**；旧文档里的旧值一律作废。
+**权威结论：目标未全部完成。** 逐项“已实测 / 未做”以 `docs/2.2-交付与边界.md` 为准；本文件给出权威数字与已完成清单。
 
 ## 权威数字
-- 内核起点/装载点 `0x100000`；链接保留到 `0xE00000` 前的空间；已取消 512,000 B 硬上限。当前实测内核文件约 533 KB（构建含调试诊断代码时 533,504 B；以 `build/out/kernel.bin` 实际大小为准）。
-- 最终页表：PML4 `0x2000000`、PDPT `0x2010000`、PD `0x2020000` 起，共 24KB。
-- WFS 内存盘 `0x2100000`，44 块 × 1024B = **45,056 B**，当前基线条目 9 个，数据区接近满。
-- 物理页池 `0x2400000` 起；`.bigbss` 从 `0xE00000`（NOLOAD）；用户窗口 `0x8000000000`。
-- 显示：BIOS VBE/GOP 自动选 3840×2160 内最大 32bpp；实测 QEMU SeaBIOS 2560×1600、QEMU OVMF 2048×2048、VMware BIOS/UEFI 2048×1536。
-- 桌面双缓冲默认开启，4K 约 33MB，按分辨率从高位连续页池分配；低配/非 32bpp 回退直写。
 
-## 已完成
-- 高位内存布局（BIOS+UEFI）、最大显示模式、软件双缓冲、QEMU/VMware 四环境进桌面与串口/截图证据。
-- QEMU QMP 自动化、绝对坐标邮箱（gdbstub 写 0x30000）、VNC 输入工具。
-- WFA PKG1 v1.1 正式规范、RSA 签名打包工具、内核严格验签、五页安装/升级/修复/卸载向导；文凡聊天 wfc.chat 可安装运行、晨曦主题切换、短语生效。
-- 桌面图标 96×96 网格、列优先、图标 48×48 居中、双行居中截断标签、拖动吸附/占用交换、旧格新格局部重绘、光标残影修复；2560×1600 与 1024×768 实测。
-- os.mcwfcc.win Worker：激活码后台、开发者注册/审批/停用/删除、测试版下载门禁、试用/测试版权限 API、邮件线索；线上 curl 验证通过。
-- 安全扫描：仓库无真实令牌/管理员口令/账号.txt。
+- main：`af3a154`（GitHub `WenFan-wfcc/wfOS`，已推送；本包为源码快照）。
+- 最终 ISO：`dist/wfos-x64.iso`，2,797,568 B，sha256 `0582aff42c4857de6c0aae9644cb4d38cdda2617c56236ef706e7c6f42a01ec7`。
+- kernel.bin：574,272 B；WFS 内存盘：45,056 B（44 块×1024B）；`image.sig`：485 B。
+- 内核装载 `0x100000`；页表 `0x2000000` 起 24 KB；内存盘 `0x2100000`；页池 `0x2400000` 起；`.bigbss` `0xE00000`。
+- 显示：BIOS/QEMU SeaBIOS 2560×1600，QEMU OVMF 2048×2048；桌面双缓冲默认开启。
+- 内置驱动 7 项 / 规划 3 项：`[drv] builtin=7 planned=3 owner_sig=1`。
+- 商店目录 9 内置 / 1 WFA / 5 官网源：`[catalog] builtin=9 wfa=1 official=5 owner_sig=1`。
+- 测试环境：QEMU 11.1.0 / SeaBIOS + OVMF / TCG（早期记录中的 7.2.22 已过时）。
 
-## 没做
-- 完整的四套环境图形输入验收矩阵（鼠标误差≤2px/残影/快速移动/点击/拖拽/滚轮/键盘逐项）尚未完成，只有部分存档在 `docs/evidence-input/README.md`。
-- 图标按名称自动排序、右键排列菜单、拖边缘插入空位动画。
-- 应用商店 WFA 安装闭环、文件关联/右键菜单、任务视图/窗口吸附、计算器/音乐播放器/记事本/剪贴板历史/截图工具、通知中心、设置·应用页面。
-- 窗口拖边缩放、层叠快捷键、任务栏缩略图/右键菜单、深色模式、真正硬件三缓冲。
-- 邮件 SMTP 发信、开发者找回口令。
+## 已完成且已实测（2027-01-02）
 
-## 没验证
-- QEMU 客户机内直接成功访问线上后台的端到端调用（只实测到“后台不可用→明确拒绝”界面分支；主机 curl 验证通过）。
-- 4K 实际模式、运行中热切分辨率、1920×1080 网格截屏。
-- 取消安装中途回滚界面、降级警告实拍、权限运行时拦截。
-- 完整图形输入四环境矩阵。
+- **持久化**：配置盘 v3（鼠标四项/首次设置/壁纸/任务栏名称/苹果模式/用户名/最多 5 条 WFA 登记）+ WFA 包体槽（5×64KB，写后回读校验/恢复/卸载擦除）；NVMe 配置盘读写与重启恢复；商店空盘安装→重启→已安装→无包体 ISO 从磁盘恢复并修复→卸载擦除。
+- **输入**：PS/2 键鼠；UHCI + HID boot 键鼠（直连与 USB Hub 级联，Hub 最多两级）；USB 鼠标移动/双击、键盘 Win+Q 搜索输入实测；无 USB 时 PS/2 回退。
+- **存储/驱动**：ATA/AHCI/IDE、NVMe（Admin/IO 队列、单扇区读写）、e1000/RTL8139、ACPI 表发现（RSDP/RSDT/XSDT/MADT/HPET/MCFG；UEFI 传入 RSDP）、PCI 枚举与 BAR/IRQ 绑定；设置 → 设备与驱动。
+- **签名**：WFA（`[wfa] 3 PASS / 0 FAIL`）、驱动清单、商店目录、系统镜像（UEFI 启动验签 `[uefi] image signature OK owner=1` + `[boot] uefi_verified=1`；内核/内存盘/非 owner 签名三组篡改均被拒绝且未启动）。
+- **商店**：三层签名目录离线展示；文凡聊天 WFA 安装/升级/修复/卸载向导与包体持久化。
+- **第一方应用**：内置 9 项（设置/此电脑/文凡 OS/应用商店/文凡 Office/图片查看器/3D 演示/命令行/文凡安全）+ WFA 文凡聊天。
+- **UEFI 启动**：OVMF 下 ACPI RSDP 由引导器传入；UEFI 签名启动回归通过。
 
-详细分栏与证据索引见仓库根 `src/本轮完成记录.md`、`evidence/` 与 `docs/evidence-*/README.md`。
+## 未完成 / 边界（摘要）
+
+- 国民级软件官网安装包适配：微信/QQ/WPS/钉钉/抖音**不能运行**，仅登记官网域名与“官网获取（适配中）”；无下载/安装/更新。
+- 完整驱动框架：无 AML/ACPI 命名空间、IRP、PnP/电源、IOMMU、用户态驱动宿主；HDA/WiFi/GPU 未接入；仅 UHCI（无 EHCI/xHCI）；Hub 最多两级。
+- WFS 只读；配置/包体裸扇区无原子写/加密；安装器仍把配置盘列为候选。
+- BIOS 路径不验签（`uefi_verified=0`）；UEFI 引导器自身未签名、未走 Secure Boot；无 TPM/回滚/吊销。
+- 第一方记事本/计算器等小工具未做；真实硬件/VMware 全量回归未做。
+
+## 证据索引
+
+- 最终综合回归：`docs/evidence-final/`（`serial-final-bios.log`、`final-desktop.png`）
+- 输入/USB：`docs/evidence-usb-hid/`
+- 持久化：`docs/evidence-persist/`、`docs/evidence-wfa-persist/`、`docs/evidence-nvme/`
+- 信任链：`docs/evidence-signing/`、`docs/evidence-uefi-boot/`、`docs/evidence-drivers/`
+- 商店：`docs/evidence-store/`
+- 旧轮次：`docs/evidence-mouse/`、`evidence-icons/`、`evidence-bsod/`、`evidence-2.1.x/` 等

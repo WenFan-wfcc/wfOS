@@ -1,0 +1,481 @@
+// wfOS x64 · 配置盘（实验性小容量持久化）
+// 版权 (c) 2026 WenFan_wfcc。
+// LBA 0：WFCFG001 配置扇区。v1 仅鼠标四项；v2 追加首次设置/壁纸/任务栏名称/苹果模式/用户名。
+// 只认带 WFCFG 魔数的盘，或全零小盘（≤4096 扇区）；不会改写任意有数据的大硬盘。
+use crate::ata::{self, Disk};
+
+const MAGIC: &[u8; 8] = b"WFCFG001";
+const OFF_VER: usize = 8;
+const OFF_SPEED: usize = 12;
+const OFF_NAT: usize = 16;
+const OFF_LINES: usize = 20;
+const OFF_RIPPLE: usize = 24;
+const OFF_SUM: usize = 28;
+const OFF_SETUP: usize = 32;
+const OFF_WP: usize = 36;
+const OFF_NAMES: usize = 40;
+const OFF_MAC: usize = 44;
+const OFF_UNAME: usize = 48;
+const OFF_ULEN: usize = 72;
+const OFF_SUM2: usize = 76;
+const OFF_WFAN: usize = 80;
+const OFF_WFA: usize = 84;
+const WFA_ENTRY: usize = 76;
+const MAX_WFA: usize = 5;
+const OFF_SUM3: usize = 464;
+
+// WFA 包体持久化区（配置盘 LBA 16 起，5 个 64KB 槽位；与配置扇区互不影响）
+// 每槽：LBA0 = 头部扇区（WFPK0001 + 长度/名称/文件名/SHA-256），LBA1.. = 包体原文。
+const PKG_MAGIC: &[u8; 8] = b"WFPK0001";
+const PKG_AREA_LBA: u64 = 16;
+const PKG_SLOT_SECS: u64 = 128;
+const PKG_SLOTS: usize = 5;
+const PKG_HDR: usize = 512;
+const PKG_MAX: usize = (PKG_SLOT_SECS as usize - 1) * 512;
+const POFF_LEN: usize = 12;
+const POFF_ID: usize = 16;
+const POFF_IDLEN: usize = 44;
+const POFF_NAME: usize = 45;
+const POFF_NAMELEN: usize = 73;
+const POFF_FNAME: usize = 74;
+const POFF_FNAMELEN: usize = 138;
+const POFF_SHA: usize = 148;
+
+fn pkg_lba(slot: usize) -> u64 {
+    PKG_AREA_LBA + slot as u64 * PKG_SLOT_SECS
+}
+
+fn pkg_area_ok(d: &Disk) -> bool {
+    d.sectors >= PKG_AREA_LBA + PKG_SLOTS as u64 * PKG_SLOT_SECS
+}
+
+/// 把已安装 WFA 包体写入配置盘（同 id 覆盖原槽；卸载后空槽复用）。
+pub fn pkg_save(id: &[u8], name: &[u8], fname: &[u8], data: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return false,
+        };
+        if !pkg_area_ok(d) || data.is_empty() || data.len() > PKG_MAX {
+            crate::desktop::slog("[pkg] save skipped (disk too small or package too large)\n");
+            return false;
+        }
+        let mut slot = usize::MAX;
+        let mut empty = usize::MAX;
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let il = (h[POFF_IDLEN] as usize).min(28);
+                if il == id.len() && &h[POFF_ID..POFF_ID + il] == id {
+                    slot = i;
+                    break;
+                }
+            } else if empty == usize::MAX {
+                empty = i;
+            }
+            i += 1;
+        }
+        if slot == usize::MAX {
+            slot = empty;
+        }
+        if slot == usize::MAX {
+            crate::desktop::slog("[pkg] save failed: no free slot\n");
+            return false;
+        }
+        let mut hdr = [0u8; 512];
+        hdr[0..8].copy_from_slice(PKG_MAGIC);
+        wr32(&mut hdr, 8, 1);
+        wr32(&mut hdr, POFF_LEN, data.len() as u32);
+        let il = id.len().min(28);
+        hdr[POFF_ID..POFF_ID + il].copy_from_slice(&id[..il]);
+        hdr[POFF_IDLEN] = il as u8;
+        let nl = name.len().min(28);
+        hdr[POFF_NAME..POFF_NAME + nl].copy_from_slice(&name[..nl]);
+        hdr[POFF_NAMELEN] = nl as u8;
+        let fl = fname.len().min(64);
+        hdr[POFF_FNAME..POFF_FNAME + fl].copy_from_slice(&fname[..fl]);
+        hdr[POFF_FNAMELEN] = fl as u8;
+        let sha = crate::crypto::sha256(data);
+        hdr[POFF_SHA..POFF_SHA + 32].copy_from_slice(&sha);
+        if !ata::write(d, pkg_lba(slot), &hdr) {
+            crate::desktop::slog("[pkg] header write failed\n");
+            return false;
+        }
+        let mut off = 0usize;
+        let mut sec = 0usize;
+        let data_lba = pkg_lba(slot) + 1;
+        while off < data.len() {
+            let mut b = [0u8; 512];
+            let n = (data.len() - off).min(512);
+            b[..n].copy_from_slice(&data[off..off + n]);
+            if !ata::write(d, data_lba + sec as u64, &b) {
+                crate::desktop::slog("[pkg] data write failed\n");
+                return false;
+            }
+            off += n;
+            sec += 1;
+        }
+        // 回读校验：逐扇区与源数据比对
+        let mut ok = true;
+        let mut rb = [0u8; 512];
+        off = 0;
+        sec = 0;
+        while off < data.len() {
+            if !ata::read(d, data_lba + sec as u64, &mut rb) {
+                ok = false;
+                break;
+            }
+            let n = (data.len() - off).min(512);
+            if &rb[..n] != &data[off..off + n] {
+                ok = false;
+                break;
+            }
+            off += n;
+            sec += 1;
+        }
+        crate::desktop::slog("[pkg] saved slot=");
+        crate::desktop::slogu(slot as u64);
+        crate::desktop::slog(" len=");
+        crate::desktop::slogu(data.len() as u64);
+        crate::desktop::slog(" verify=");
+        crate::desktop::slogu(ok as u64);
+        crate::desktop::slog(" name=");
+        crate::desktop::slog(name_str(name));
+        crate::desktop::slog("\n");
+        ok
+    }
+}
+
+fn name_str(b: &[u8]) -> &str {
+    core::str::from_utf8(b).unwrap_or("?")
+}
+
+/// 按磁盘上的原始文件名寻找持久化包体，读回并校验 SHA-256；返回包体长度。
+pub fn pkg_load_named(fname: &[u8], out: &mut [u8; 65536]) -> Option<usize> {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return None,
+        };
+        if !pkg_area_ok(d) || fname.is_empty() || fname.len() > 64 {
+            return None;
+        }
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let fl = (h[POFF_FNAMELEN] as usize).min(64);
+                if fl == fname.len() && &h[POFF_FNAME..POFF_FNAME + fl] == fname {
+                    let len = rd32(&h, POFF_LEN) as usize;
+                    if len > PKG_MAX || len == 0 {
+                        return None;
+                    }
+                    let mut off = 0usize;
+                    let mut sec = 0u64;
+                    while off < len {
+                        let mut b = [0u8; 512];
+                        if !ata::read(d, pkg_lba(i) + 1 + sec, &mut b) {
+                            return None;
+                        }
+                        let n = (len - off).min(512);
+                        out[off..off + n].copy_from_slice(&b[..n]);
+                        off += n;
+                        sec += 1;
+                    }
+                    let sha = crate::crypto::sha256(&out[..len]);
+                    if sha[..] != h[POFF_SHA..POFF_SHA + 32] {
+                        crate::desktop::slog("[pkg] restored body hash mismatch, ignored\n");
+                        return None;
+                    }
+                    crate::desktop::slog("[wfa] package restored from config disk slot=");
+                    crate::desktop::slogu(i as u64);
+                    crate::desktop::slog(" len=");
+                    crate::desktop::slogu(len as u64);
+                    crate::desktop::slog(" name=");
+                    crate::desktop::slog(name_str(fname));
+                    crate::desktop::slog("\n");
+                    return Some(len);
+                }
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
+/// 卸载时擦除该 id 的持久化包体头部（数据区保留但不再可加载）。
+pub fn pkg_erase(id: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return false,
+        };
+        if !pkg_area_ok(d) || id.is_empty() {
+            return false;
+        }
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                let il = (h[POFF_IDLEN] as usize).min(28);
+                if il == id.len() && &h[POFF_ID..POFF_ID + il] == id {
+                    let z = [0u8; 512];
+                    if ata::write(d, pkg_lba(i), &z) {
+                        crate::desktop::slog("[pkg] erased slot=");
+                        crate::desktop::slogu(i as u64);
+                        crate::desktop::slog(" id=");
+                        crate::desktop::slog(name_str(id));
+                        crate::desktop::slog("\n");
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            i += 1;
+        }
+        false
+    }
+}
+
+/// 磁盘上当前有效的 WFA 包体数量（启动日志用）。
+pub fn pkg_count() -> usize {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return 0,
+        };
+        if !pkg_area_ok(d) {
+            return 0;
+        }
+        let mut n = 0usize;
+        let mut i = 0usize;
+        let mut h = [0u8; 512];
+        while i < PKG_SLOTS {
+            if ata::read(d, pkg_lba(i), &mut h) && &h[0..8] == PKG_MAGIC {
+                n += 1;
+            }
+            i += 1;
+        }
+        n
+    }
+}
+
+static mut DISK: Option<Disk> = None;
+static mut SETUP: bool = false;
+
+pub fn available() -> bool {
+    unsafe { (&*(&raw const DISK)).is_some() }
+}
+
+pub fn skip_setup() -> bool {
+    unsafe { SETUP }
+}
+
+fn rd32(b: &[u8; 512], o: usize) -> u32 {
+    (b[o] as u32) | ((b[o + 1] as u32) << 8) | ((b[o + 2] as u32) << 16) | ((b[o + 3] as u32) << 24)
+}
+fn wr32(b: &mut [u8; 512], o: usize, v: u32) {
+    b[o] = v as u8;
+    b[o + 1] = (v >> 8) as u8;
+    b[o + 2] = (v >> 16) as u8;
+    b[o + 3] = (v >> 24) as u8;
+}
+fn sum_n(b: &[u8; 512], n: usize) -> u32 {
+    let mut s = 0x811c9dc5u32;
+    let mut i = 0;
+    while i < n && i < b.len() {
+        s ^= b[i] as u32;
+        s = s.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    s
+}
+fn blank(b: &[u8; 512]) -> bool {
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn load_mouse(buf: &[u8; 512]) {
+    let speed = rd32(buf, OFF_SPEED) as usize;
+    let natural = rd32(buf, OFF_NAT) != 0;
+    let lines = rd32(buf, OFF_LINES) as usize;
+    let ripple = rd32(buf, OFF_RIPPLE) != 0;
+    crate::mouse::set_state(speed, natural, lines, ripple);
+    crate::desktop::slog("[cfg] mouse speed=");
+    crate::desktop::slog(crate::mouse::speed_label());
+    crate::desktop::slog(" natural=");
+    crate::desktop::slogu(natural as u64);
+    crate::desktop::slog(" lines=");
+    crate::desktop::slogu(lines as u64);
+    crate::desktop::slog(" ripple=");
+    crate::desktop::slogu(ripple as u64);
+    crate::desktop::slog("\n");
+}
+
+pub fn load() {
+    unsafe {
+        let d = match ata::probe(true) {
+            Some(d) => d,
+            None => return,
+        };
+        let mut buf = [0u8; 512];
+        if !ata::read(&d, 0, &mut buf) {
+            return;
+        }
+        if &buf[0..8] == MAGIC {
+            let ver = rd32(&buf, OFF_VER);
+            if ver == 1 && rd32(&buf, OFF_SUM) == sum_n(&buf, OFF_SUM) {
+                load_mouse(&buf);
+                DISK = Some(d);
+                crate::desktop::slog("[cfg] v1 loaded (mouse only)\n");
+                return;
+            }
+            if ver == 2 && rd32(&buf, OFF_SUM2) == sum_n(&buf, OFF_SUM2) {
+                load_mouse(&buf);
+                SETUP = rd32(&buf, OFF_SETUP) != 0;
+                crate::desktop::persist_set_wp(rd32(&buf, OFF_WP) as u8);
+                crate::desktop::persist_set_names(rd32(&buf, OFF_NAMES) != 0);
+                crate::desktop::persist_set_mac(rd32(&buf, OFF_MAC) != 0);
+                let ul = (rd32(&buf, OFF_ULEN) as usize).min(24);
+                let mut s = [0u8; 24];
+                let mut i = 0;
+                while i < ul {
+                    s[i] = buf[OFF_UNAME + i];
+                    i += 1;
+                }
+                if let Ok(nm) = core::str::from_utf8(&s[..ul]) {
+                    crate::desktop::persist_set_user(nm);
+                }
+                DISK = Some(d);
+                crate::desktop::slog("[cfg] v2 loaded setup=");
+                crate::desktop::slogu(SETUP as u64);
+                crate::desktop::slog(" wp=");
+                crate::desktop::slogu(rd32(&buf, OFF_WP) as u64);
+                crate::desktop::slog(" names=");
+                crate::desktop::slogu(rd32(&buf, OFF_NAMES) as u64);
+                crate::desktop::slog(" mac=");
+                crate::desktop::slogu(rd32(&buf, OFF_MAC) as u64);
+                crate::desktop::slog(" user=");
+                crate::desktop::slog(crate::desktop::uname_str());
+                crate::desktop::slog("\n");
+                return;
+            }
+            if ver == 3 && rd32(&buf, OFF_SUM3) == sum_n(&buf, OFF_SUM3) {
+                load_mouse(&buf);
+                SETUP = rd32(&buf, OFF_SETUP) != 0;
+                crate::desktop::persist_set_wp(rd32(&buf, OFF_WP) as u8);
+                crate::desktop::persist_set_names(rd32(&buf, OFF_NAMES) != 0);
+                crate::desktop::persist_set_mac(rd32(&buf, OFF_MAC) != 0);
+                let ul = (rd32(&buf, OFF_ULEN) as usize).min(24);
+                let mut s = [0u8; 24];
+                let mut i = 0;
+                while i < ul { s[i] = buf[OFF_UNAME + i]; i += 1; }
+                if let Ok(nm) = core::str::from_utf8(&s[..ul]) { crate::desktop::persist_set_user(nm); }
+                let n = (rd32(&buf, OFF_WFAN) as usize).min(MAX_WFA);
+                let mut wi = 0usize;
+                while wi < n {
+                    let o = OFF_WFA + wi * WFA_ENTRY;
+                    let idn = (buf[o + 28] as usize).min(28);
+                    let vern = (buf[o + 45] as usize).min(16);
+                    let namen = (buf[o + 74] as usize).min(28);
+                    let id = &buf[o..o + idn];
+                    let vv = &buf[o + 29..o + 29 + vern];
+                    let nnn = &buf[o + 46..o + 46 + namen];
+                    crate::wfa::restore_reg(nnn, vv, id);
+                    wi += 1;
+                }
+                DISK = Some(d);
+                crate::desktop::slog("[cfg] v3 loaded setup=");
+                crate::desktop::slogu(SETUP as u64);
+                crate::desktop::slog(" wp=");
+                crate::desktop::slogu(rd32(&buf, OFF_WP) as u64);
+                crate::desktop::slog(" names=");
+                crate::desktop::slogu(rd32(&buf, OFF_NAMES) as u64);
+                crate::desktop::slog(" mac=");
+                crate::desktop::slogu(rd32(&buf, OFF_MAC) as u64);
+                crate::desktop::slog(" wfa=");
+                crate::desktop::slogu(n as u64);
+                crate::desktop::slog(" user=");
+                crate::desktop::slog(crate::desktop::uname_str());
+                crate::desktop::slog("\n");
+                return;
+            }
+            crate::desktop::slog("[cfg] bad checksum/version, ignored\n");
+        } else if blank(&buf) && d.sectors > 0 && d.sectors <= 4096 {
+            DISK = Some(d);
+            crate::desktop::slog("[cfg] blank config disk ready\n");
+        }
+    }
+}
+
+pub fn save() {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return,
+        };
+        let mut buf = [0u8; 512];
+        buf[0..8].copy_from_slice(MAGIC);
+        wr32(&mut buf, OFF_VER, 3);
+        wr32(&mut buf, OFF_SPEED, crate::mouse::speed_idx() as u32);
+        wr32(&mut buf, OFF_NAT, crate::mouse::natural() as u32);
+        wr32(&mut buf, OFF_LINES, crate::mouse::lines() as u32);
+        wr32(&mut buf, OFF_RIPPLE, crate::mouse::ripple_enabled() as u32);
+        wr32(&mut buf, OFF_SETUP, crate::desktop::persist_setup_done() as u32);
+        wr32(&mut buf, OFF_WP, crate::desktop::persist_wp() as u32);
+        wr32(&mut buf, OFF_NAMES, crate::desktop::persist_names() as u32);
+        wr32(&mut buf, OFF_MAC, crate::desktop::persist_mac() as u32);
+        let nm = crate::desktop::uname_str().as_bytes();
+        let ul = nm.len().min(24);
+        buf[OFF_UNAME..OFF_UNAME + ul].copy_from_slice(&nm[..ul]);
+        wr32(&mut buf, OFF_ULEN, ul as u32);
+        let s = sum_n(&buf, OFF_SUM2);
+        wr32(&mut buf, OFF_SUM2, s);
+        // v3: 追加 WFA 已安装登记（最多 5 条；id/版本/名称）
+        let wn = crate::wfa::count().min(MAX_WFA);
+        wr32(&mut buf, OFF_WFAN, wn as u32);
+        let mut wi = 0usize;
+        while wi < wn {
+            let o = OFF_WFA + wi * WFA_ENTRY;
+            let id = crate::wfa::reg_id(wi);
+            let vv = crate::wfa::reg_ver(wi);
+            let nm = crate::wfa::reg_name(wi);
+            let il = id.len().min(28);
+            let vl = vv.len().min(16);
+            let nl = nm.len().min(28);
+            buf[o..o + il].copy_from_slice(&id[..il]);
+            buf[o + 28] = il as u8;
+            buf[o + 29..o + 29 + vl].copy_from_slice(&vv[..vl]);
+            buf[o + 45] = vl as u8;
+            buf[o + 46..o + 46 + nl].copy_from_slice(&nm[..nl]);
+            buf[o + 74] = nl as u8;
+            wi += 1;
+        }
+        let s3 = sum_n(&buf, OFF_SUM3);
+        wr32(&mut buf, OFF_SUM3, s3);
+        if ata::write(d, 0, &buf) {
+            crate::desktop::slog("[cfg] saved setup=");
+            crate::desktop::slogu(crate::desktop::persist_setup_done() as u64);
+            crate::desktop::slog(" wp=");
+            crate::desktop::slogu(crate::desktop::persist_wp() as u64);
+            crate::desktop::slog(" names=");
+            crate::desktop::slogu(crate::desktop::persist_names() as u64);
+            crate::desktop::slog(" mac=");
+            crate::desktop::slogu(crate::desktop::persist_mac() as u64);
+            crate::desktop::slog(" user=");
+            crate::desktop::slog(crate::desktop::uname_str());
+            crate::desktop::slog(" wfa=");
+            crate::desktop::slogu(wn as u64);
+            crate::desktop::slog("\n");
+        } else {
+            crate::desktop::slog("[cfg] save failed\n");
+        }
+    }
+}

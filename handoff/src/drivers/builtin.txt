@@ -1,0 +1,10 @@
+display-vbe-gop|显示|VBE/GOP 帧缓冲|builtin
+input-ps2|输入|PS/2 键盘鼠标|builtin
+storage-ata-ahci|存储|ATA / AHCI 磁盘|builtin
+net-e1000-rtl8139|网络|Intel e1000 / RTL8139|builtin
+config-disk|存储|配置盘 LBA0（设置与 WFA 登记）|builtin
+usb-uhci-hid|输入|USB UHCI + HID 键鼠|builtin
+storage-nvme|存储|NVMe 存储|builtin
+audio-hda|音频|Intel HDA 播放|planned
+wifi|网络|WiFi 802.11|planned
+gpu-accel|显示|GPU 2D/3D 加速|planned

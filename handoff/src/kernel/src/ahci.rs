@@ -61,7 +61,7 @@ fn dma() -> u32 {
     (&raw mut DMA) as u32
 }
 
-fn find() -> Option<(u32, u32)> {
+fn find() -> Option<(u32, u32, u32)> {
     let mut bus = 0u32;
     while bus < 16 {
         let mut dev = 0u32;
@@ -96,7 +96,7 @@ fn find() -> Option<(u32, u32)> {
                 let c = pr(bus, dev, 0, 0x04);
                 pw(bus, dev, 0, 0x04, c | 0x6);
                 abar |= 0;
-                return Some((abar, dev));
+                return Some((abar, bus, dev));
             }
             dev += 1;
         }
@@ -228,7 +228,7 @@ fn log(m: &str, v: u32) {
 }
 
 pub fn probe() -> Option<Disk> {
-    let (abar, _d) = match find() {
+    let (abar, bus, dev) = match find() {
         Some(x) => x,
         None => {
             crate::console::puts("[ahci] no controller\n");
@@ -277,6 +277,7 @@ pub fn probe() -> Option<Disk> {
         crate::console::puts("[ahci] zero capacity\n");
         return None;
     }
+    crate::pci::mark_bound(bus as u8, dev as u8, 0, crate::pci::DRV_AHCI);
     let mut model = [0u8; 40];
     let mut j = 0;
     while j < 20 {

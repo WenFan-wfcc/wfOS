@@ -12,6 +12,9 @@ const MAX_FILES: usize = 16;
 
 #[link_section = ".bigbss"]
 static mut BUF: [u8; 65536] = [0; 65536];
+static mut PKGLEN: usize = 0;
+static mut PKGFILE: [u8; 64] = [0; 64];
+static mut PKGFILEN: usize = 0;
 
 pub const ERR_OK: u8 = 0;
 pub const ERR_SHORT: u8 = 1;
@@ -111,7 +114,7 @@ pub fn err_text(e: u8) -> &'static str {
         ERR_SHA => "SHA-256 校验失败：包内容被篡改或损坏",
         ERR_NOSIG => "缺少签名段，未签名的安装包已拒绝安装",
         ERR_SIGALG => "不支持的签名算法（需要 rsa2048-sha256-pkcs1v15）",
-        ERR_SIG => "签名校验失败：包被篡改或不是受信任开发密钥签名",
+        ERR_SIG => "签名校验失败：包被篡改，或不是主人发布密钥签名",
         ERR_SYS => "最低系统版本不满足，当前系统为 2.1.1",
         ERR_PERM => "清单包含未知权限项",
         ERR_DEP => "缺少依赖应用，请先安装依赖包",
@@ -207,7 +210,7 @@ pub fn parse(buf: &[u8]) -> Pkg {
     p.sig_present = true;
     if !eq(&p.alg[..p.algn as usize], b"rsa2048-sha256-pkcs1v15") { p.err = ERR_SIGALG; return p; }
     let sig = &buf[body_end..body_end + sig_len];
-    p.sig_ok = crate::rsa::verify(&DEV_N, &DEV_E, sig, &buf[..body_end]);
+    p.sig_ok = crate::rsa::verify(&RELEASE_N, &RELEASE_E, sig, &buf[..body_end]);
     if !p.sig_ok { p.err = ERR_SIG; return p; }
     p.err = ERR_OK;
     p
@@ -227,6 +230,24 @@ pub fn reg_name(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { 
 pub fn reg_ver(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { &REG[i].ver[..REG[i].vern as usize] } } }
 pub fn reg_id(i: usize) -> &'static [u8] { unsafe { if i >= RN { b"" } else { &REG[i].id[..REG[i].idn as usize] } } }
 pub fn is_installed(id: &[u8]) -> bool { unsafe { let mut i=0; while i<RN { if eq(&REG[i].id[..REG[i].idn as usize], id) { return true; } i+=1; } false } }
+/// 启动时从配置盘恢复安装登记；不重新安装包体，只恢复已安装状态与聊天模块开关。
+pub fn restore_reg(name: &[u8], ver: &[u8], id: &[u8]) -> bool {
+    unsafe {
+        if id.is_empty() || find_reg(id).is_some() || RN >= 8 { return false; }
+        let e = &mut REG[RN];
+        let nn = name.len().min(28); e.name[..nn].copy_from_slice(&name[..nn]); e.namen = nn as u8;
+        let vn = ver.len().min(16); e.ver[..vn].copy_from_slice(&ver[..vn]); e.vern = vn as u8;
+        let mut ino = 0usize;
+        while ino < id.len().min(28) { e.id[ino] = id[ino]; ino += 1; }
+        e.idn = ino as u8;
+        RN += 1;
+        if eq(id, b"wfc.chat") { crate::chat::set_pkg(true); }
+        true
+    }
+}
+pub fn open_chat() {
+    open_pkg(b"\xE6\x96\x87\xE5\x87\xA1\xE8\x81\x8A\xE5\xA4\xA9-1.0.0.wfa");
+}
 fn find_reg(id: &[u8]) -> Option<usize> { unsafe { let mut i=0; while i<RN { if eq(&REG[i].id[..REG[i].idn as usize], id) { return Some(i); } i+=1; } None } }
 fn register(p: &Pkg) -> bool {
     unsafe {
@@ -290,13 +311,26 @@ fn read_file(name: &[u8]) -> usize {
     if !w.valid() { return 0; }
     let nm = match core::str::from_utf8(name) { Ok(v) => v, Err(_) => return 0 };
     if nm.is_empty() { return 0; }
-    let ino = match w.find(nm) { Some(v) => v, None => return 0 };
+    let ino = match w.find(nm) {
+        Some(v) => v,
+        None => {
+            // ramdisk 中没有该包时，尝试从配置盘恢复持久化包体（仍走完整验签）
+            let n = crate::persist::pkg_load_named(name, unsafe { &mut *(&raw mut BUF) });
+            return n.unwrap_or(0);
+        }
+    };
     unsafe { let p = &raw mut BUF; w.read(ino, (*p).as_mut_ptr(), 65536) }
 }
 
 pub fn open_pkg(name: &[u8]) -> bool {
     unsafe { WI = 0; WMSGN = 0; MODE = 0; STEP = 0; LOC = 0; LSCROLL = 0; }
     let n = read_file(name);
+    unsafe {
+        PKGLEN = n;
+        let fl = name.len().min(64);
+        PKGFILE[..fl].copy_from_slice(&name[..fl]);
+        PKGFILEN = fl;
+    }
     let p = unsafe { let b = &*(&raw const BUF); parse(&b[..n]) };
     unsafe { PKG = p; }
     if p.err != ERR_OK {
@@ -391,7 +425,7 @@ pub fn draw(g: &Screen, uw: i32, uh: i32) {
             g.text(x+188,y+142,ver,0x0007C160);
             g.text(x+188,y+164,"厂商：",0x007E8A99); g.text(x+240,y+164,vendor,0x001A1F27);
             g.text(x+188,y+188,"签名状态：",0x007E8A99);
-            g.circle(x+276,y+196,5,0x0007C160); g.text(x+288,y+188,"开发签名有效（RSA-2048 / SHA-256）",0x0007C160);
+        g.circle(x+276,y+196,5,0x0007C160); g.text(x+288,y+188,"主人发布签名有效（RSA-2048 / SHA-256）",0x0007C160);
             let ds=unsafe{core::str::from_utf8_unchecked(&p.desc[..p.descn as usize])};
             if !ds.is_empty(){ g.text(x+60,y+260,ds,0x007E8A99); }
             g.round(x+56,y+316,w-112,92,12,0x00F6F9FC);
@@ -553,10 +587,18 @@ pub fn poll() {
             let id = &p.id[..p.idn as usize];
             unregister(id);
             if eq(id, b"wfc.chat") { crate::chat::set_pkg(false); }
+            crate::persist::pkg_erase(id);
+            crate::persist::save();
             WI = S_UNDONE;
         } else {
             if register(p) {
                 if eq(&p.id[..p.idn as usize], b"wfc.chat") { crate::chat::set_pkg(true); }
+                let fl = &PKGFILE[..PKGFILEN];
+                let pn = &p.name[..p.namen as usize];
+                let pid = &p.id[..p.idn as usize];
+                let body = &BUF[..PKGLEN];
+                crate::persist::pkg_save(pid, pn, fl, body);
+                crate::persist::save();
                 WI = S_DONE;
             } else { msg("已安装数量已达上限，无法登记"); WI = S_FAIL; }
         }
@@ -578,7 +620,7 @@ pub fn click(mx: i32, my: i32, uw: i32, uh: i32) -> bool {
                 if hit(x+w-390,y+h-70,120,40) { WI=S_PERM; return true; }
                 if hit(x+48,y+132,w-96,92) { LOC=0; return true; }
                 if hit(x+48,y+244,w-96,92) { LOC=1; return true; }
-                if hit(x+w-250,y+h-70,150,42) { MODE = if find_reg(&(&*(&raw const PKG)).id[..(&*(&raw const PKG)).idn as usize]).is_some() {1} else {0}; STEP=0; TOTAL=(&*(&raw const PKG)).files.max(1) as usize; LASTT=ticks(); WI=S_PROG; return true; }
+                if hit(x+w-250,y+h-70,150,42) { MODE = if MODE == 2 { 2 } else if find_reg(&(&*(&raw const PKG)).id[..(&*(&raw const PKG)).idn as usize]).is_some() {1} else {0}; STEP=0; TOTAL=(&*(&raw const PKG)).files.max(1) as usize; LASTT=ticks(); WI=S_PROG; return true; }
                 return true;
             }
             S_PROG => { if hit(x+w-170,y+h-70,120,40) { WI=S_CANCEL; msg("已取消并回滚"); } return true; }
@@ -599,6 +641,16 @@ pub fn click(mx: i32, my: i32, uw: i32, uh: i32) -> bool {
             }
             _ => { return true; }
         }
+    }
+}
+
+pub fn wheel(d: i32) -> bool {
+    unsafe {
+        if WI != S_PERM {
+            return false;
+        }
+        LSCROLL = (LSCROLL + d).clamp(0, 96);
+        true
     }
 }
 

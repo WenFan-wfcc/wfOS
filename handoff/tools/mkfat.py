@@ -35,6 +35,7 @@ def main():
         b'BOOTX64 EFI': open(os.path.join(out, 'BOOTX64.EFI'), 'rb').read(),
         b'KERNEL  BIN': open(os.path.join(out, 'kernel.bin'), 'rb').read(),
         b'RAMDISK WFS': open(os.path.join(out, 'ramdisk.wfs'), 'rb').read(),
+        b'IMAGE   SIG': open(os.path.join(out, 'image.sig'), 'rb').read(),
     }
     fatsz = 3
     rootsec = ROOT_ENT * 32 // SEC
@@ -52,7 +53,7 @@ def main():
     fat12_set(fat, 2, 0xFFF)
     fat12_set(fat, 3, 0xFFF)
     nxt = 4
-    order = [b'BOOTX64 EFI', b'KERNEL  BIN', b'RAMDISK WFS']
+    order = [b'BOOTX64 EFI', b'KERNEL  BIN', b'RAMDISK WFS', b'IMAGE   SIG']
     for name in order:
         blob = files[name]
         n = max(1, (len(blob) + SEC * SPC - 1) // (SEC * SPC))
@@ -93,6 +94,7 @@ def main():
     img[rr:rr + 32] = dirent(b'EFI        ', 0x10, 2, 0)
     img[rr + 32:rr + 64] = dirent(b'KERNEL  BIN', 0x20, blocks[b'KERNEL  BIN'][0], len(files[b'KERNEL  BIN']))
     img[rr + 64:rr + 96] = dirent(b'RAMDISK WFS', 0x20, blocks[b'RAMDISK WFS'][0], len(files[b'RAMDISK WFS']))
+    img[rr + 96:rr + 128] = dirent(b'IMAGE   SIG', 0x20, blocks[b'IMAGE   SIG'][0], len(files[b'IMAGE   SIG']))
 
     d = cluster_off(2)
     img[d:d + 32] = dirent(b'.          ', 0x10, 2, 0)

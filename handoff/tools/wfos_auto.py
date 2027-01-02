@@ -8,7 +8,9 @@
   python tools/wfos_auto.py --port 4444 click 120 -30
   python tools/wfos_auto.py --port 4444 key enter
   python tools/wfos_auto.py --port 4444 type "HELLO-123"
+  python tools/wfos_auto.py --port 4444 wheel up
 截图走 QEMU 的 screendump，鼠标/键盘走 QEMU 输入事件注入（PS/2），不依赖客户机内安装任何代理。
+滚轮使用 QMP input-send-event 的 btn wheel-up / wheel-down（QEMU 7.2 支持；HMP mouse_button 4/5 在该配置下不一定产生滚轮事件）。
 """
 import argparse, json, socket, sys, time
 
@@ -69,6 +71,7 @@ def main():
     p = sub.add_parser("click"); p.add_argument("dx", type=int); p.add_argument("dy", type=int); p.add_argument("--button", default="left")
     p = sub.add_parser("key"); p.add_argument("name")
     p = sub.add_parser("type"); p.add_argument("text")
+    p = sub.add_parser("wheel"); p.add_argument("dir", choices=["up", "down"]); p.add_argument("--count", type=int, default=1)
     p = sub.add_parser("raw"); p.add_argument("json")
     a = ap.parse_args()
     q = QMP(a.host, a.port)
@@ -90,6 +93,14 @@ def main():
         for k in keynames(a.text):
             q.cmd("send-key", {"keys": [{"type": "qcode", "data": k}]})
             time.sleep(0.03)
+    elif a.cmd == "wheel":
+        name = "wheel-up" if a.dir == "up" else "wheel-down"
+        for _ in range(max(1, a.count)):
+            q.cmd("input-send-event", {"events": [
+                {"type": "btn", "data": {"down": True, "button": name}},
+                {"type": "btn", "data": {"down": False, "button": name}},
+            ]})
+            time.sleep(0.06)
     elif a.cmd == "raw":
         print(json.dumps(q.cmd("human-monitor-command", {"command-line": a.json}), ensure_ascii=False))
 

@@ -1,27 +1,18 @@
 # START HERE
 
-1. 这是文凡 OS（wfOS）x64：一个自带引导、内核、WFS 文件系统、图形桌面与 Win32/Win64 兼容层的 64 位操作系统。
-2. 全部用 Rust（内核/用户态，nightly `build-std`）与 NASM 汇编编写，桌面为帧缓冲自绘。
-3. 当前基线版本：文凡 OS 2.1.2 开发线（GitHub main `cc12613`，日期 2027-01-01）。
-4. 代码在 `src/`，可发布镜像与源码包在 `dist/`，全部规范/踩坑文档在 `docs/`，证据帧在 `evidence/`。
-5. 看到桌面的最快命令（在已解压的 handoff 目录执行；QEMU 不在 PATH 时先读 `04-BUILD.md` 的宿主环境）：
+1. 这是文凡 OS（wfOS）x64：自带引导、内核、WFS 内存盘、图形桌面、WFA 应用包与 Windows PE 兼容层实验。
+2. 当前基线：**2.2 开发线**，GitHub `WenFan-wfcc/wfOS` `main` 提交 `af3a154`（2027-01-02）。最终 ISO：`dist/wfos-x64.iso`，sha256 `0582aff42c4857de6c0aae9644cb4d38cdda2617c56236ef706e7c6f42a01ec7`。
+3. 代码在 `src/`，可发布镜像与校验在 `dist/`，规范/踩坑/交付边界在 `docs/`（**先读 `docs/2.2-交付与边界.md`**），证据帧在 `evidence/`。
+4. 看到桌面的最快命令（QEMU 不在 PATH 时先读 `04-BUILD.md`）：
 
 ```bash
 bash tests/run_qemu_seabios.sh
 ```
 
-脚本启动 QEMU SeaBIOS 加载 `dist/wfos-x64.iso`，在 `tests/out/` 留下串口日志与截图；看到“开始”任务栏和桌面图标即成功。
+脚本用 SeaBIOS 启动 `dist/wfos-x64.iso`，日志/截图在 `tests/out/`。
 
-## 最快三步
+## 重要提醒
 
-```bash
-unzip handoff-2.1.2-20270101.zip -d wfos-handoff && cd wfos-handoff
-bash check.sh                 # 检查能否构建、能否运行、镜像与发布件是否同版
-bash tests/run_qemu_seabios.sh  # 2 分钟内进桌面并截图
-```
-
-## 接下来做什么
-
-按 `06-NEXT.md` 第一条开始。所有路径相对本目录；宿主绝对路径只集中写在 `04-BUILD.md` 的“宿主环境”。
-
-规则必读：`05-RULES.md`。状态与真实数字以 `02-STATUS.md` 为准。凭据需求见 `07-CREDENTIALS.md`（不含真实值）。
+- **目标未全部完成**：国民级软件（微信/QQ/WPS/钉钉/抖音）只登记了官网来源，**没有适配、当前不能运行**；完整驱动框架、WFS 可写、BIOS 引导验签、xHCI/EHCI、HDA/WiFi/GPU 仍未完成。详见 `docs/2.2-交付与边界.md`。
+- 生产签名只认 owner 发布密钥；**owner 私钥不在本包内**（在 `M:\WFOS\owner-keys\`，绝不可打包/入库）。缺私钥时构建会回退开发密钥并警告，生产内核会拒绝。
+- 构建/签名/接线规则见 `05-RULES.md`；状态数字见 `02-STATUS.md`；凭据需求见 `07-CREDENTIALS.md`（不含真实值）。

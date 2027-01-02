@@ -670,8 +670,9 @@ static mut ST: St = St {
     minall: false,
 };
 
-static mut MB: [u8; 3] = [0; 3];
+static mut MB: [u8; 4] = [0; 4];
 static mut MI: usize = 0;
+static mut MMODE4: bool = false;
 
 fn inb(p: u16) -> u8 {
     let v: u8;
@@ -708,8 +709,53 @@ fn mcmd(c: u8) {
     outb(0x64, c);
 }
 
+fn mouse_read() -> Option<u8> {
+    let mut n = 0;
+    while n < 200_000 {
+        if inb(0x64) & 1 != 0 {
+            let st = inb(0x64);
+            let b = inb(0x60);
+            if st & 0x20 != 0 {
+                return Some(b);
+            }
+            kb_byte(b);
+        }
+        n += 1;
+    }
+    None
+}
+
+fn mouse_ack() -> bool {
+    let mut n = 0;
+    while n < 200_000 {
+        if inb(0x64) & 1 != 0 {
+            let st = inb(0x64);
+            let b = inb(0x60);
+            if st & 0x20 != 0 {
+                if b == 0xFA {
+                    return true;
+                }
+                if b == 0xFE {
+                    return false;
+                }
+            } else {
+                kb_byte(b);
+            }
+        }
+        n += 1;
+    }
+    false
+}
+
+fn mouse_cmd(c: u8) -> bool {
+    mcmd(0xD4);
+    mwait_w();
+    outb(0x60, c);
+    mouse_ack()
+}
+
 fn mouse_init() {
-    // BIOS 已初始化 PS/2 鼠标并保持上报，内核只轮询读取数据端口
+    // BIOS 已初始化 PS/2 鼠标；这里协商 IntelliMouse 4 字节模式以拿到滚轮 Z 轴。
     let mut n = 0;
     while n < 64 && inb(0x64) & 1 != 0 {
         let _ = inb(0x60);
@@ -718,10 +764,39 @@ fn mouse_init() {
     mcmd(0xAE);
     unsafe { core::arch::asm!("cli") }
     unsafe { outb(0xA1, inb(0xA1) | 0x10) }
-    mcmd(0xD4);
-    mwait_w();
-    outb(0x60, 0xF4);
+    unsafe {
+        MI = 0;
+        MMODE4 = false;
+    }
+    let mut ok = mouse_cmd(0xF5); // 先关闭上报，避免协商期间旧 3 字节包混入
+    if ok {
+        ok = mouse_cmd(0xF3)
+            && mouse_cmd(200)
+            && mouse_cmd(0xF3)
+            && mouse_cmd(100)
+            && mouse_cmd(0xF3)
+            && mouse_cmd(80);
+    }
+    let mut id = 0u8;
+    if ok {
+        ok = mouse_cmd(0xF2);
+        if ok {
+            match mouse_read() {
+                Some(v) => id = v,
+                None => ok = false,
+            }
+        }
+    }
+    if ok && id == 0x03 {
+        unsafe { MMODE4 = true };
+    }
+    let _ = mouse_cmd(0xF4); // 重新开启上报
     unsafe { core::arch::asm!("sti") }
+    slog("[mouse] intellimouse=");
+    slogu(if unsafe { MMODE4 } { 1 } else { 0 });
+    slog(" id=");
+    slogu(id as u64);
+    slog("\n");
 }
 
 static mut SHIFT: bool = false;
@@ -752,6 +827,40 @@ pub fn uname_str() -> &'static str {
     unsafe {
         core::str::from_utf8(&UNAME[..ULEN]).unwrap_or("")
     }
+}
+
+pub fn persist_set_user(nm: &str) {
+    unsafe {
+        let b = nm.as_bytes();
+        let n = b.len().min(23);
+        UNAME[..n].copy_from_slice(&b[..n]);
+        ULEN = n;
+    }
+}
+pub fn persist_setup_done() -> bool {
+    unsafe { !(&*(&raw const ST)).eula }
+}
+pub fn persist_wp() -> u8 {
+    unsafe { (&*(&raw const ST)).wp }
+}
+pub fn persist_set_wp(v: u8) {
+    unsafe {
+        (&mut *(&raw mut ST)).wp = v;
+    }
+}
+pub fn persist_names() -> bool {
+    unsafe { (&*(&raw const ST)).names }
+}
+pub fn persist_set_names(v: bool) {
+    unsafe {
+        (&mut *(&raw mut ST)).names = v;
+    }
+}
+pub fn persist_mac() -> bool {
+    unsafe { MAC }
+}
+pub fn persist_set_mac(v: bool) {
+    unsafe { MAC = v; }
 }
 
 fn uname_ready() -> bool {
@@ -951,6 +1060,21 @@ fn arrow_move(dir: u8) {
 
 fn kb_byte(sc: u8) {
     unsafe {
+        if sc == 0x1D && !INST && crate::mouse::ripple_enabled() {
+            let st = &*(&raw const ST);
+            if !st.eula {
+                // Ctrl 按下：在指针当前位置触发一次定位涟漪（不拦截后续快捷键）。
+                RIPPLE_T0 = crate::arch::TICKS;
+                RIPPLE_X = st.mx;
+                RIPPLE_Y = st.my;
+                slog("[ripple] at ");
+                slogu(st.mx as u64);
+                slog(",");
+                slogu(st.my as u64);
+                slog("\n");
+                NEED = true;
+            }
+        }
         if crate::wfa::open() {
             if crate::wfa::key(sc) {
                 NEED = true;
@@ -1279,6 +1403,7 @@ fn kb_byte(sc: u8) {
                 }
             } else if st.eula && sc == 0x1C {
                 st.eula = false;
+                crate::persist::save();
                 unsafe {
                     NEED = true;
                 }
@@ -1328,7 +1453,7 @@ fn kb_byte(sc: u8) {
     }
 }
 
-fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
+fn mouse_poll() -> Option<(i32, i32, bool, bool, i32)> {
     unsafe {
         // 外部绝对坐标注入邮箱（QEMU gdbstub / 调试器写入低端保留页 0x30000）：
         // [0]=cmd(非0生效) [1]=逻辑 x [2]=逻辑 y [3]=按钮位(bit0 左, bit1 右)。
@@ -1340,13 +1465,30 @@ fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
             let btn = core::ptr::read_volatile(mb.add(3));
             core::ptr::write_volatile(mb as *mut u32, 0);
             let st = &*(&raw const ST);
-            return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0));
+            // 调试注入的绝对坐标不经过 macOS 加速曲线，保证注入点即落点。
+            crate::mouse::reset_frac();
+            return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0, 0));
+        }
+        // USB HID（UHCI）报告：先处理键盘与鼠标累计量
+        crate::uhci::poll();
+        let (uk, um) = crate::uhci::hid_present();
+        while let Some(sc) = crate::uhci::next_key() {
+            kb_byte(sc);
+        }
+        if let Some((rx, ry, l, r, z)) = crate::uhci::take_mouse() {
+            let (dx, dy) = crate::mouse::accel(rx, ry);
+            return Some((dx, dy, l, r, z));
         }
         while inb(0x64) & 1 != 0 {
             let st = inb(0x64);
             let b = inb(0x60);
             if st & 0x20 == 0 {
-                kb_byte(b);
+                if !uk {
+                    kb_byte(b);
+                }
+                continue;
+            }
+            if um {
                 continue;
             }
             if MI == 0 && b & 0x08 == 0 {
@@ -1354,15 +1496,32 @@ fn mouse_poll() -> Option<(i32, i32, bool, bool)> {
             }
             MB[MI] = b;
             MI += 1;
-            if MI == 3 {
+            let need = if MMODE4 { 4 } else { 3 };
+            if MI == need {
                 MI = 0;
                 let flags = MB[0];
                 if flags & 0xC0 != 0 {
                     continue;
                 }
-                let dx = MB[1] as i8 as i32;
-                let dy = -(MB[2] as i8 as i32);
-                return Some((dx, dy, flags & 0x01 != 0, flags & 0x02 != 0));
+                let rx = MB[1] as i8 as i32;
+                let ry = -(MB[2] as i8 as i32);
+                let mut z = 0i32;
+                if MMODE4 {
+                    // IntelliMouse 第 4 字节低 4 位是滚轮；上 = 正、下 = 负。
+                    z = (MB[3] & 0x0F) as i32;
+                    if z >= 8 {
+                        z -= 16;
+                    }
+                    // QEMU/IntelliMouse 线协议里滚轮向上是负数（0x0F），这里归一化为上=正。
+                    z = -z;
+                }
+                let (dx, dy) = crate::mouse::accel(rx, ry);
+                if z != 0 {
+                    slog("[wheel] z=");
+                    sno(z);
+                    slog("\n");
+                }
+                return Some((dx, dy, flags & 0x01 != 0, flags & 0x02 != 0, z));
             }
         }
     }
@@ -1840,6 +1999,151 @@ fn glyph(g: &Screen, i: usize, x: i32, y: i32) {
     }
 }
 
+const APP_TOP: [u32; 11] = [
+    0x00AEB9C9, 0x004B627A, 0x0064C3FF, 0x003BD8FF, 0x004CB6FF, 0x00FFBE58,
+    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C,
+];
+const APP_BOT: [u32; 11] = [
+    0x005E6978, 0x001E2A38, 0x001A5FD4, 0x00125CE0, 0x000A48D2, 0x00EE5A00,
+    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A,
+];
+
+fn app_tile(g: &Screen, x: i32, y: i32, top: u32, bot: u32) {
+    let mid = lerp(top, bot, 120);
+    g.round(x, y, 56, 56, 15, bot);
+    g.round(x, y, 56, 38, 15, mid);
+    g.rect(x + 2, y + 30, 52, 8, mid);
+    g.round(x, y, 56, 26, 15, top);
+    g.rect(x + 2, y + 18, 52, 8, top);
+    // 苹果式顶部高光与底部压暗
+    g.round(x + 10, y + 5, 36, 2, 1, lerp(top, 0x00FFFFFF, 120));
+    g.round(x + 10, y + 48, 36, 2, 1, lerp(bot, 0x00000000, 70));
+}
+
+fn thick_line(g: &Screen, x0: i32, y0: i32, x1: i32, y1: i32, c: u32, w: i32) {
+    let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
+    let r = (w / 2).max(1);
+    let mut i = 0;
+    while i <= steps {
+        let x = x0 + (x1 - x0) * i / steps;
+        let y = y0 + (y1 - y0) * i / steps;
+        g.circle(x, y, r, c);
+        i += 1;
+    }
+}
+
+fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
+    let k = i.min(10);
+    let (cx, cy) = (x + 40, y + 34);
+    let w = 0x00FFFFFF;
+    app_tile(g, x + 12, y + 6, APP_TOP[k], APP_BOT[k]);
+    match k {
+        0 => {
+            // 设置：白色齿轮 + 深色轴心
+            g.rect(cx - 3, cy - 18, 6, 7, w);
+            g.rect(cx - 3, cy + 11, 6, 7, w);
+            g.rect(cx - 18, cy - 3, 7, 6, w);
+            g.rect(cx + 11, cy - 3, 7, 6, w);
+            g.round(cx - 15, cy - 15, 8, 8, 2, w);
+            g.round(cx + 7, cy - 15, 8, 8, 2, w);
+            g.round(cx - 15, cy + 7, 8, 8, 2, w);
+            g.round(cx + 7, cy + 7, 8, 8, 2, w);
+            g.circle(cx, cy, 13, w);
+            g.circle(cx, cy, 5, 0x006A7585);
+        }
+        1 => {
+            // 任务管理器：活动监视器式白色/薄荷柱状图
+            g.round(cx - 15, cy + 1, 6, 12, 3, 0x00C8FFF0);
+            g.round(cx - 7, cy - 8, 6, 21, 3, w);
+            g.round(cx + 1, cy - 3, 6, 16, 3, 0x0094F1C4);
+            g.round(cx + 9, cy - 11, 6, 24, 3, w);
+        }
+        2 => {
+            // 此电脑：白色显示器与底座
+            g.round(cx - 19, cy - 17, 38, 25, 5, w);
+            g.round(cx - 16, cy - 14, 32, 19, 3, 0x00378CF0);
+            g.rect(cx - 4, cy + 8, 8, 7, w);
+            g.round(cx - 11, cy + 14, 22, 4, 2, w);
+        }
+        3 => {
+            // 文凡 OS / WFO：Safari 式罗盘
+            let inner = lerp(APP_TOP[3], APP_BOT[3], 120);
+            g.circle(cx, cy, 19, w);
+            g.circle(cx, cy, 16, inner);
+            g.rect(cx - 1, cy - 18, 2, 4, w);
+            g.rect(cx - 1, cy + 14, 2, 4, w);
+            g.rect(cx - 18, cy - 1, 4, 2, w);
+            g.rect(cx + 14, cy - 1, 4, 2, w);
+            thick_line(g, cx - 9, cy + 9, cx - 1, cy + 1, w, 5);
+            thick_line(g, cx + 1, cy - 1, cx + 9, cy - 9, 0x00FF453A, 5);
+            g.circle(cx, cy, 2, w);
+        }
+        4 => {
+            // 应用商店：白色 App Store 式 A 字
+            thick_line(g, cx - 14, cy + 14, cx - 1, cy - 13, w, 6);
+            thick_line(g, cx + 1, cy - 13, cx + 14, cy + 14, w, 6);
+            thick_line(g, cx - 8, cy + 4, cx + 8, cy + 4, w, 6);
+        }
+        5 => {
+            // 文凡 Office：白色文档 + 橙色文字行
+            g.round(cx - 14, cy - 18, 28, 36, 5, w);
+            g.round(cx + 4, cy - 18, 10, 10, 3, 0x00FFE0B3);
+            g.round(cx - 9, cy - 8, 18, 3, 1, 0x00F28A1A);
+            g.round(cx - 9, cy - 2, 13, 3, 1, 0x00F7A642);
+            g.round(cx - 9, cy + 4, 16, 3, 1, 0x00F7A642);
+            g.round(cx - 9, cy + 10, 11, 3, 1, 0x00F7A642);
+        }
+        6 => {
+            // 图片查看器：白色相片卡 + 蓝天 + 山与太阳
+            g.round(cx - 18, cy - 15, 36, 30, 5, w);
+            g.round(cx - 15, cy - 12, 30, 24, 3, 0x001C86E8);
+            g.circle(cx + 8, cy - 4, 3, 0x00FFE66D);
+            thick_line(g, cx - 14, cy + 10, cx - 5, cy + 1, w, 3);
+            thick_line(g, cx - 5, cy + 1, cx, cy + 6, w, 3);
+            thick_line(g, cx, cy + 6, cx + 5, cy, w, 3);
+            thick_line(g, cx + 5, cy, cx + 14, cy + 10, w, 3);
+        }
+        7 => {
+            // 3D 演示：白色线框等轴立方体
+            let a = (cx, cy - 18);
+            let b = (cx + 16, cy - 9);
+            let c = (cx + 16, cy + 9);
+            let d = (cx, cy + 18);
+            let e = (cx - 16, cy + 9);
+            let f = (cx - 16, cy - 9);
+            thick_line(g, a.0, a.1, b.0, b.1, w, 4);
+            thick_line(g, b.0, b.1, c.0, c.1, w, 4);
+            thick_line(g, c.0, c.1, d.0, d.1, w, 4);
+            thick_line(g, d.0, d.1, e.0, e.1, w, 4);
+            thick_line(g, e.0, e.1, f.0, f.1, w, 4);
+            thick_line(g, f.0, f.1, a.0, a.1, w, 4);
+            thick_line(g, cx, cy, b.0, b.1, w, 4);
+            thick_line(g, cx, cy, f.0, f.1, w, 4);
+            thick_line(g, cx, cy, d.0, d.1, w, 4);
+        }
+        8 => {
+            // 命令行：白色 >_ 
+            thick_line(g, cx - 12, cy - 8, cx - 3, cy, w, 4);
+            thick_line(g, cx - 3, cy, cx - 12, cy + 8, w, 4);
+            g.round(cx + 1, cy + 6, 12, 4, 2, w);
+        }
+        9 => {
+            // 文凡安全：白色盾牌 + 绿色棋盘纹
+            seal(g, cx - 18, cy - 18, 36, w);
+            seal_chess(g, cx - 18, cy - 18, 36, 0x000F7A3A);
+        }
+        10 => {
+            // 文凡聊天：白色对话气泡 + 绿色三点
+            g.round(cx - 19, cy - 16, 38, 27, 12, w);
+            g.round(cx - 16, cy + 6, 13, 11, 5, w);
+            g.circle(cx - 9, cy - 3, 3, 0x0024B858);
+            g.circle(cx, cy - 3, 3, 0x0024B858);
+            g.circle(cx + 9, cy - 3, 3, 0x0024B858);
+        }
+        _ => {}
+    }
+}
+
 fn pc_icon(g: &Screen, x: i32, y: i32) {
     let (sx, sy, sw, sh) = (x + 14, y + 10, 52, 34);
     g.round(sx - 2, sy - 2, sw + 4, sh + 4, 5, 0x00485A72);
@@ -1867,7 +2171,7 @@ fn glyph48(g: &Screen, k: usize, x: i32, y: i32) {
             cx0: Cell::new(0), cy0: Cell::new(0), cx1: Cell::new(0), cy1: Cell::new(0),
         };
         tmp.clip_all();
-        if k == 2 { pc_icon(&tmp, 0, 0); } else { glyph(&tmp, k, 0, 0); }
+        glyph_apple(&tmp, k, 0, 0);
         let mut dy = 0;
         while dy < GRID_ICON {
             let sy = 6 + dy * 56 / GRID_ICON;
@@ -1980,13 +2284,13 @@ fn chrome(g: &Screen, x: i32, y: i32, w: i32, h: i32, t: &str, front: bool) {
 
 const SNAV: [&str; 11] = [
     "系统",
-    "蓝牙和其他设备",
+    "鼠标和其他设备",
     "网络和 Internet",
     "个性化",
     "应用",
     "账户",
     "时间和语言",
-    "游戏",
+    "设备与驱动",
     "辅助功能",
     "隐私和安全性",
     "wfOS 更新",
@@ -2026,11 +2330,8 @@ fn nav_icon(g: &Screen, x: i32, y: i32, i: usize, c: u32) {
             g.rect(x + 3, y + 13, 9, 1, c);
         }
         1 => {
-            g.rect(x + 7, y + 1, 1, 13, c);
-            seg(g, x + 8, y + 2, x + 12, y + 5, c);
-            seg(g, x + 12, y + 5, x + 8, y + 8, c);
-            seg(g, x + 8, y + 7, x + 12, y + 10, c);
-            seg(g, x + 12, y + 10, x + 8, y + 13, c);
+            g.round_frame(x + 2, y + 1, 12, 14, 5, c, 0x00FFFFFF);
+            g.rect(x + 7, y + 1, 1, 6, c);
         }
         2 => {
             g.rect(x + 6, y + 2, 3, 3, c);
@@ -2060,9 +2361,12 @@ fn nav_icon(g: &Screen, x: i32, y: i32, i: usize, c: u32) {
             g.rect(x + 7, y + 7, 4, 1, c);
         }
         7 => {
-            g.round(x, y + 4, 15, 8, 4, c);
-            g.circle(x + 5, y + 8, 2, 0x00FFFFFF);
-            g.circle(x + 11, y + 6, 1, 0x00FFFFFF);
+            g.round_frame(x + 3, y + 2, 10, 11, 2, c, 0x00FFFFFF);
+            g.rect(x + 6, y + 5, 4, 5, c);
+            g.rect(x + 1, y + 4, 2, 2, c);
+            g.rect(x + 13, y + 4, 2, 2, c);
+            g.rect(x + 1, y + 9, 2, 2, c);
+            g.rect(x + 13, y + 9, 2, 2, c);
         }
         8 => {
             g.circle(x + 7, y + 3, 3, c);
@@ -2137,6 +2441,51 @@ fn set_kv(g: &Screen, x: i32, y: i32, w: i32, k: &str, v: &str) {
     g.text(x + 14, y, k, FG);
     let vw = g.text_width(v);
     g.text(x + w - 14 - vw, y, v, DIM);
+}
+
+fn set_toggle(g: &Screen, x: i32, y: i32, on: bool) {
+    g.round(x, y, 44, 20, 10, if on { ACC } else { 0x00CBD6E2 });
+    g.circle(if on { x + 32 } else { x + 12 }, y + 10, 8, 0x00FFFFFF);
+}
+
+fn set_step(g: &Screen, x: i32, y: i32, label: &str, hov: bool) {
+    g.round(x, y, 26, 24, 6, if hov { HOT } else { 0x00F3F6FB });
+    g.frame(x, y, 26, 24, LINE);
+    g.text_center(x, 26, y + 4, label, FG);
+}
+
+fn dec_buf<'a>(v: usize, out: &'a mut [u8; 8]) -> &'a str {
+    let mut d = [0u8; 8];
+    let mut k = 0usize;
+    let mut x = v;
+    if x == 0 {
+        out[0] = b'0';
+        return core::str::from_utf8(&out[..1]).unwrap_or("0");
+    }
+    while x > 0 && k < 8 {
+        d[k] = b'0' + (x % 10) as u8;
+        x /= 10;
+        k += 1;
+    }
+    let mut n = 0usize;
+    while k > 0 {
+        k -= 1;
+        out[n] = d[k];
+        n += 1;
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("0")
+}
+
+fn hex_buf<'a>(v: u32, digits: usize, out: &'a mut [u8; 8]) -> &'a str {
+    let h = b"0123456789abcdef";
+    let n = digits.min(8);
+    let mut i = 0;
+    while i < n {
+        let sh = (n - 1 - i) * 4;
+        out[i] = h[((v >> sh) & 0xF) as usize];
+        i += 1;
+    }
+    core::str::from_utf8(&out[..n]).unwrap_or("?")
 }
 
 static mut DEVP: u8 = 2;
@@ -2303,6 +2652,53 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             set_kv(g, cx, cy + 336, cw, "文件系统", "WFS1");
             set_kv(g, cx, cy + 360, cw, "Windows DLL 兼容层", "Win10/11");
         }
+        1 => {
+            g.text(cx, cy, "鼠标与滚轮", ACC);
+            let c1 = cy + 22;
+            let c2 = cy + 220;
+            let c3 = cy + 456;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            let r1 = c1 + 60;
+            let r2 = c1 + 136;
+            let r3 = c2 + 62;
+            let r4 = c2 + 106;
+            let (mx, my) = (st.mx, st.my);
+            set_card(g, cx, c1, cw, 184, "鼠标指针");
+            g.text(cx + 14, r1, "指针速度", FG);
+            let sv = crate::mouse::speed_label();
+            g.text(bxm - 8 - g.text_width(sv), r1, sv, FG);
+            set_step(g, bxm, r1 - 5, "-", hit(bxm, r1 - 5, 26, 24, mx, my));
+            set_step(g, bxp, r1 - 5, "+", hit(bxp, r1 - 5, 26, 24, mx, my));
+            g.text(cx + 14, c1 + 92, "macOS 默认加速度曲线：慢速精细，快速移动更快", DIM);
+            g.text(cx + 14, r2, "按 Ctrl 显示定位涟漪", FG);
+            set_toggle(g, swx, r2 - 9, crate::mouse::ripple_enabled());
+            g.text(cx + 14, c1 + 164, "可选：光标附近扩散两圈涟漪", DIM);
+
+            set_card(g, cx, c2, cw, 214, "鼠标滚轮");
+            g.text(cx + 14, r3, "滚轮方向", FG);
+            let wv = if crate::mouse::natural() { "自然滚动" } else { "传统滚动" };
+            g.text(swx - 10 - g.text_width(wv), r3, wv, FG);
+            set_toggle(g, swx, r3 - 9, crate::mouse::natural());
+            g.text(cx + 14, r4, "每次滚动行数", FG);
+            let lv = crate::mouse::lines_label();
+            g.text(bxm - 8 - g.text_width(lv), r4, lv, FG);
+            set_step(g, bxm, r4 - 5, "-", hit(bxm, r4 - 5, 26, 24, mx, my));
+            set_step(g, bxp, r4 - 5, "+", hit(bxp, r4 - 5, 26, 24, mx, my));
+            g.text(cx + 14, c2 + 142, "自然（macOS 默认）：滚轮向上，内容向上移动", DIM);
+            g.text(cx + 14, c2 + 164, "传统（Windows 习惯）：滚轮向上，内容向下回滚", DIM);
+            g.text(cx + 14, c2 + 186, "1 行 = 24 逻辑像素，可调 1-10 行", DIM);
+
+            set_card(g, cx, c3, cw, 84, "提示");
+            let cfg_txt = if crate::persist::available() {
+                "设置立即生效；检测到配置盘，重启后保留。"
+            } else {
+                "设置立即生效；未检测到配置盘，重启后恢复默认。"
+            };
+            g.text(cx + 14, c3 + 36, cfg_txt, DIM);
+            g.text(cx + 14, c3 + 58, "调试注入的绝对坐标不经过加速曲线。", DIM);
+        }
         3 => {
             g.text(cx, cy, "个性化", ACC);
             set_card(g, cx, cy + 22, cw, 110, "背景");
@@ -2392,6 +2788,172 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             let hov2 = hit(bx2, cy + 370, 160, 30, st.mx, st.my);
             g.round_frame(bx2, cy + 366, 160, 30, 8, ACC, if hov2 { HOT } else { PANEL });
             g.text_center(bx2, 160, cy + 373, "加入开发者计划", ACC);
+        }
+        7 => {
+            g.text(cx, cy, "设备与驱动", ACC);
+            let (b, p, ok) = crate::drivers::init();
+            set_card(g, cx, cy + 22, cw, 82, "内置驱动清单");
+            g.circle(cx + 20, cy + 58, 5, if ok { GREEN } else { RED });
+            g.text(cx + 34, cy + 50, if ok { "主人发布签名有效" } else { "驱动清单签名无效" }, if ok { GREEN } else { RED });
+            let mut bb = [0u8; 8];
+            let mut pb = [0u8; 8];
+            let bs = dec_buf(b, &mut bb);
+            let ps = dec_buf(p, &mut pb);
+            g.text(cx + 34, cy + 72, "内置 ", DIM);
+            let mut xx = cx + 34 + g.text_width("内置 ");
+            g.text(xx, cy + 72, bs, FG);
+            xx += g.text_width(bs);
+            g.text(xx, cy + 72, " 项 · 规划中 ", DIM);
+            xx += g.text_width(" 项 · 规划中 ");
+            g.text(xx, cy + 72, ps, FG);
+            xx += g.text_width(ps);
+            g.text(xx, cy + 72, " 项", DIM);
+            let mut ry = cy + 126;
+            for line in crate::drivers::list().lines() {
+                if ry > y + h - 44 {
+                    break;
+                }
+                let mut it = line.split('|');
+                let _id = it.next().unwrap_or("");
+                let cat = it.next().unwrap_or("").trim();
+                let nm = it.next().unwrap_or("").trim();
+                let st = it.next().unwrap_or("").trim();
+                let (tag, col) = if st == "builtin" { ("内置", GREEN) } else { ("规划", AMBER) };
+                g.text(cx + 14, ry, cat, DIM);
+                g.text(cx + 62, ry, nm, FG);
+                let tw = g.text_width(tag);
+                g.text(cx + cw - 14 - tw, ry, tag, col);
+                g.hline(cx, ry + 20, cw, LINE);
+                ry += 28;
+            }
+            let py = ry + 8;
+            let nt = crate::acpi::tables();
+            g.text(cx + 14, py, "ACPI", ACC);
+            let mut ax = cx + 14 + g.text_width("ACPI ");
+            let mut nb = [0u8; 8];
+            let nts = dec_buf(nt, &mut nb);
+            if nt > 0 {
+                g.text(ax, py, nts, FG);
+                ax += g.text_width(nts);
+                g.text(ax, py, " 表", DIM);
+                ax += g.text_width(" 表");
+                if crate::acpi::xsdt() {
+                    g.text(ax, py, " XSDT", DIM);
+                    ax += g.text_width(" XSDT");
+                }
+                let mut lb = [0u8; 8];
+                let mut ob = [0u8; 8];
+                let ls = dec_buf(crate::acpi::lapic(), &mut lb);
+                let os = dec_buf(crate::acpi::ioapic(), &mut ob);
+                g.text(ax, py, " · LAPIC ", DIM);
+                ax += g.text_width(" · LAPIC ");
+                g.text(ax, py, ls, FG);
+                ax += g.text_width(ls);
+                g.text(ax, py, " / IOAPIC ", DIM);
+                ax += g.text_width(" / IOAPIC ");
+                g.text(ax, py, os, FG);
+                ax += g.text_width(os);
+                if crate::acpi::has_hpet() {
+                    g.text(ax, py, " · HPET", DIM);
+                }
+                if crate::acpi::has_mcfg() {
+                    g.text(ax + g.text_width(" · HPET"), py, " · MCFG", DIM);
+                }
+            } else {
+                g.text(ax, py, "未找到 RSDP / 表校验失败", DIM);
+            }
+            let py2 = py + 24;
+            let nd = crate::pci::count();
+            let bd = crate::pci::bound_count();
+            g.text(cx + 14, py2, "PCI 设备", ACC);
+            let mut b1n = [0u8; 8];
+            let mut b2n = [0u8; 8];
+            let ns = dec_buf(nd, &mut b1n);
+            let bs = dec_buf(bd, &mut b2n);
+            let px = cx + 14 + g.text_width("PCI 设备 ");
+            g.text(px, py2, ns, DIM);
+            let mut qx = px + g.text_width(ns);
+            g.text(qx, py2, " 个 · 已绑定 ", DIM);
+            qx += g.text_width(" 个 · 已绑定 ");
+            g.text(qx, py2, bs, FG);
+            qx += g.text_width(bs);
+            g.text(qx, py2, " 个", DIM);
+            if nd > 7 {
+                g.text(qx + g.text_width(" 个"), py2, "（前 7）", DIM);
+            }
+            let mut pi = 0usize;
+            while pi < 7 && pi < nd {
+                let d = crate::pci::get(pi);
+                let yy = py2 + 22 + pi as i32 * 22;
+                if yy > y + h - 56 {
+                    break;
+                }
+                let x0 = cx + 14;
+                let bk = crate::pci::bound(pi);
+                let isb = bk != crate::pci::DRV_NONE;
+                let nm = if bk == crate::pci::DRV_IDE {
+                    "IDE 存储（PIIX）"
+                } else if bk == crate::pci::DRV_AHCI {
+                    "AHCI 存储"
+                } else if bk == crate::pci::DRV_UHCI {
+                    "USB UHCI + HID"
+                } else {
+                    crate::pci::driver_name(d)
+                };
+                g.circle(x0 + 3, yy + 6, 3, if isb { GREEN } else { 0x00B6C4D4 });
+                let mut vb = [0u8; 8];
+                let mut db = [0u8; 8];
+                let vs = hex_buf(d.vendor as u32, 4, &mut vb);
+                let ds = hex_buf(d.device as u32, 4, &mut db);
+                let mut vx = x0 + 14;
+                g.text(vx, yy, vs, DIM);
+                vx += g.text_width(vs);
+                g.text(vx, yy, ":", DIM);
+                vx += 8;
+                g.text(vx, yy, ds, FG);
+                g.text(x0 + 98, yy, nm, if isb { FG } else { DIM });
+                let mut rx = cx + cw - 14;
+                let (bix, bar, is_io) = crate::pci::first_bar(&d);
+                if bar != 0 {
+                    let mut bb = [0u8; 8];
+                    let bstr = if is_io { hex_buf(bar as u32, 4, &mut bb) } else { hex_buf(bar as u32, 8, &mut bb) };
+                    let mut pb = [0u8; 8];
+                    let mut pn = 0usize;
+                    pb[pn] = b'B'; pn += 1;
+                    pb[pn] = b'A'; pn += 1;
+                    pb[pn] = b'R'; pn += 1;
+                    pb[pn] = b'0' + bix as u8; pn += 1;
+                    pb[pn] = b' '; pn += 1;
+                    if is_io {
+                        pb[pn] = b'I'; pn += 1;
+                        pb[pn] = b'O'; pn += 1;
+                        pb[pn] = b' '; pn += 1;
+                    }
+                    let pref = core::str::from_utf8(&pb[..pn]).unwrap_or("BAR ");
+                    rx -= g.text_width(bstr);
+                    g.text(rx, yy, bstr, DIM);
+                    rx -= g.text_width(pref);
+                    g.text(rx, yy, pref, DIM);
+                    rx -= 10;
+                }
+                let mut ib = [0u8; 8];
+                if d.irq != 0 && d.irq != 255 {
+                    let istr = dec_buf(d.irq as usize, &mut ib);
+                    rx -= g.text_width(istr);
+                    g.text(rx, yy, istr, DIM);
+                    rx -= g.text_width("IRQ");
+                    g.text(rx, yy, "IRQ", DIM);
+                } else {
+                    rx -= g.text_width("IRQ-");
+                    g.text(rx, yy, "IRQ-", DIM);
+                }
+                pi += 1;
+            }
+            if nd == 0 {
+                g.text(cx + 14, py2 + 22, "未发现 PCI 设备", DIM);
+            }
+            g.text(cx + 14, y + h - 52, "● 已绑定驱动  ○ 仅识别/匹配  ·  BAR/IRQ 来自 PCI 配置空间", DIM);
+            g.text(cx + 14, y + h - 32, "内置=随镜像编译；规划=尚未接入，不算已完成", DIM);
         }
         _ => {
             g.text(cx, cy, SNAV[st.setpg as usize], ACC);
@@ -2665,7 +3227,7 @@ fn stage_color(st: &str) -> (u32, u32) {
     }
 }
 
-fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+fn store_legacy(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     if crate::store::state() == 0 {
         crate::store::refresh();
     }
@@ -2735,6 +3297,68 @@ fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
         g.text(x + 24, by, "点条目看说明 · 清单只能由云端控制", DIM);
         g.text(x + 24, by + 20, "兼容度由 PE 导入分析实测，缺项会在详情里列出", DIM);
     }
+}
+
+fn store(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    let (_b, _w, _o, ok) = crate::catalog::init();
+    g.text(x + 24, y + 46, "应用商店", ACC);
+    g.text(x + 110, y + 46, if ok { "主人签名目录有效" } else { "目录签名无效" }, if ok { GREEN } else { RED });
+    g.hline(x + 24, y + 72, w - 48, LINE);
+    let cx0 = x + 24;
+    let mut cy = y + 84;
+    g.text(cx0, cy, "内置应用", ACC);
+    cy += 22;
+    let mut bi = 0usize;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "builtin" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let col = bi % 2;
+        let row = bi / 2;
+        let xx = cx0 + col as i32 * ((w - 48) / 2);
+        g.text(xx, cy + row as i32 * 22, nm, FG);
+        bi += 1;
+    }
+    cy += ((bi + 1) / 2) as i32 * 22 + 8;
+    g.text(cx0, cy, "已支持 WFA", ACC);
+    cy += 22;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "wfa" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let cat = it.next().unwrap_or("").trim();
+        let st = it.next().unwrap_or("").trim();
+        let installed = crate::wfa::is_installed(b"wfc.chat");
+        g.text(cx0, cy, nm, FG);
+        g.text(cx0 + 140, cy, cat, DIM);
+        g.text(cx0 + 210, cy, if installed { "已安装" } else { st }, GREEN);
+        cy += 22;
+    }
+    cy += 8;
+    g.text(cx0, cy, "国民级软件 · 官网源", ACC);
+    cy += 22;
+    for line in crate::catalog::list().lines() {
+        let mut it = line.split('|');
+        if it.next().unwrap_or("") != "official" {
+            continue;
+        }
+        let nm = it.next().unwrap_or("").trim();
+        let cat = it.next().unwrap_or("").trim();
+        let st = it.next().unwrap_or("").trim();
+        let src = it.next().unwrap_or("").trim();
+        g.text(cx0, cy, nm, FG);
+        g.text(cx0 + 140, cy, cat, DIM);
+        g.text(cx0 + 210, cy, st, AMBER);
+        g.text(cx0 + 380, cy, src, DIM);
+        cy += 24;
+    }
+    g.hline(x + 24, y + h - 62, w - 48, LINE);
+    g.text(x + 24, y + h - 46, "官网软件只登记官方来源；安装包适配中，不表示已能运行。", DIM);
+    g.text(x + 24, y + h - 26, "内置/已支持条目随镜像提供；目录由主人发布密钥签名。", DIM);
 }
 
 static mut DOC_TXT: Option<&'static str> = None;
@@ -2920,7 +3544,23 @@ fn alloc_size(iw: usize, ih: usize, dw: i32, dh: i32) -> &'static str {
     }
 }
 
-const SP_KINDS: [usize; 9] = [10, 3, 5, 6, 7, 8, 9, 4, 2];
+const SP_KINDS: [usize; 9] = [3, 5, 6, 7, 8, 9, 4, 2, 10];
+
+fn sp_kind_at(slot: usize) -> Option<usize> {
+    let mut s = 0usize;
+    let mut i = 0usize;
+    while i < SP_KINDS.len() {
+        let k = SP_KINDS[i];
+        if !(k == 10 && !crate::wfa::is_installed(b"wfc.chat")) {
+            if s == slot {
+                return Some(k);
+            }
+            s += 1;
+        }
+        i += 1;
+    }
+    None
+}
 
 fn start_box(uw: i32, uh: i32) -> (i32, i32, i32, i32) {
     let w = 600.min(uw - 40).max(380);
@@ -2950,18 +3590,17 @@ fn start_panel(g: &Screen, uw: i32, uh: i32, st: &St) {
     g.text(x + 54, y + 26, "搜索", DIM);
     g.text(x + 20, y + 66, "已固定", ACC);
     let mut i = 0;
-    while i < 8 {
+    while i < 9 {
+        let k = match sp_kind_at(i) {
+            Some(k) => k,
+            None => break,
+        };
         let (cx, cy, cw, ch) = sg_cell(uw, uh, i as i32);
         let cy2 = cy + oy;
         if hit(cx, cy2, cw, ch, st.mx, st.my) {
             g.round(cx, cy2, cw, ch, 10, HOT);
         }
-        let k = SP_KINDS[i];
-        if k == 10 && !crate::wfa::is_installed(b"wfc.chat") {
-            i += 1;
-            continue;
-        }
-        glyph(g, k, cx + (cw - 80) / 2, cy2 + 2);
+        glyph_apple(g, k, cx + (cw - 80) / 2, cy2 + 2);
         g.text_center(cx, cw, cy2 + 68, KIND_NAMES[k], FG);
         i += 1;
     }
@@ -3113,7 +3752,7 @@ fn taskbar(g: &Screen, uw: i32, uh: i32, st: &St) {
         if act {
             g.round_frame(bx, ty + 8, bw, 30, 8, if front { GREEN } else { AMBER }, 0x00F0F6FD);
         }
-        mini(g, k, bx + if st.names { 11 } else { 13 }, ty + 14);
+        mini_apple(g, k, bx + if st.names { 11 } else { 13 }, ty + 14);
         if st.names {
             g.text(bx + 33, ty + 16, KIND_NAMES[k], FG);
         }
@@ -3172,7 +3811,7 @@ fn dock(g: &Screen, uw: i32, uh: i32, st: &St) {
             if act {
                 g.round(bx + 3, by - 1, 58, 58, 15, 0x00E2EEFB);
             }
-            glyph(g, k, bx - 6, by - 2);
+            glyph_apple(g, k, bx - 6, by - 2);
             if act {
                 g.circle(bx + 32, y + 74, 2, ACC);
             }
@@ -3212,6 +3851,92 @@ fn sh_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
     let cx = x + 20 + g.text_width(p) + g.text_width(crate::sh::input());
     if unsafe { crate::arch::TICKS } & 8 == 0 {
         g.rect(cx + 1, py + 1, 2, 14, ACC);
+    }
+}
+
+fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
+    let k = k.min(10);
+    let (cx, cy) = (x + 9, y + 9);
+    let w = 0x00FFFFFF;
+    g.round(x, y, 18, 18, 5, APP_BOT[k]);
+    g.round(x, y, 18, 11, 5, APP_TOP[k]);
+    g.rect(x + 1, y + 8, 16, 3, APP_TOP[k]);
+    match k {
+        0 => {
+            g.rect(cx - 1, cy - 8, 2, 3, w);
+            g.rect(cx - 1, cy + 5, 2, 3, w);
+            g.rect(cx - 8, cy - 1, 3, 2, w);
+            g.rect(cx + 5, cy - 1, 3, 2, w);
+            g.circle(cx, cy, 5, w);
+            g.circle(cx, cy, 2, 0x006A7585);
+        }
+        1 => {
+            g.round(cx - 7, cy + 1, 3, 5, 1, 0x00C8FFF0);
+            g.round(cx - 3, cy - 3, 3, 9, 1, w);
+            g.round(cx + 1, cy - 1, 3, 7, 1, 0x0094F1C4);
+            g.round(cx + 5, cy - 5, 3, 11, 1, w);
+        }
+        2 => {
+            g.round(cx - 7, cy - 6, 14, 9, 2, w);
+            g.rect(cx - 2, cy + 3, 4, 3, w);
+            g.round(cx - 5, cy + 6, 10, 2, 1, w);
+        }
+        3 => {
+            let inner = lerp(APP_TOP[3], APP_BOT[3], 120);
+            g.circle(cx, cy, 7, w);
+            g.circle(cx, cy, 5, inner);
+            thick_line(g, cx - 3, cy + 3, cx + 3, cy - 3, 0x00FF453A, 2);
+        }
+        4 => {
+            thick_line(g, cx - 6, cy + 6, cx - 1, cy - 5, w, 3);
+            thick_line(g, cx + 1, cy - 5, cx + 6, cy + 6, w, 3);
+            thick_line(g, cx - 3, cy + 2, cx + 3, cy + 2, w, 3);
+        }
+        5 => {
+            g.round(cx - 6, cy - 7, 12, 15, 2, w);
+            g.rect(cx - 3, cy - 3, 6, 1, 0x00F28A1A);
+            g.rect(cx - 3, cy, 4, 1, 0x00F7A642);
+            g.rect(cx - 3, cy + 3, 5, 1, 0x00F7A642);
+        }
+        6 => {
+            g.round(cx - 8, cy - 6, 16, 12, 2, w);
+            g.round(cx - 6, cy - 4, 12, 8, 1, 0x001C86E8);
+            g.circle(cx + 3, cy - 2, 1, 0x00FFE66D);
+        }
+        7 => {
+            let a = (cx, cy - 7);
+            let b = (cx + 6, cy - 3);
+            let c = (cx + 6, cy + 3);
+            let d = (cx, cy + 7);
+            let e = (cx - 6, cy + 3);
+            let f = (cx - 6, cy - 3);
+            thick_line(g, a.0, a.1, b.0, b.1, w, 2);
+            thick_line(g, b.0, b.1, c.0, c.1, w, 2);
+            thick_line(g, c.0, c.1, d.0, d.1, w, 2);
+            thick_line(g, d.0, d.1, e.0, e.1, w, 2);
+            thick_line(g, e.0, e.1, f.0, f.1, w, 2);
+            thick_line(g, f.0, f.1, a.0, a.1, w, 2);
+            thick_line(g, cx, cy, b.0, b.1, w, 2);
+            thick_line(g, cx, cy, f.0, f.1, w, 2);
+            thick_line(g, cx, cy, d.0, d.1, w, 2);
+        }
+        8 => {
+            thick_line(g, cx - 6, cy - 4, cx - 2, cy, w, 2);
+            thick_line(g, cx - 2, cy, cx - 6, cy + 4, w, 2);
+            g.rect(cx + 1, cy + 3, 6, 2, w);
+        }
+        9 => {
+            seal(g, cx - 6, cy - 6, 12, w);
+            seal_chess(g, cx - 6, cy - 6, 12, 0x000F7A3A);
+        }
+        10 => {
+            g.round(cx - 7, cy - 6, 14, 10, 5, w);
+            g.round(cx - 6, cy + 3, 5, 4, 2, w);
+            g.circle(cx - 3, cy - 1, 1, 0x0024B858);
+            g.circle(cx, cy - 1, 1, 0x0024B858);
+            g.circle(cx + 3, cy - 1, 1, 0x0024B858);
+        }
+        _ => {}
     }
 }
 
@@ -3775,6 +4500,61 @@ fn draw_eula(g: &Screen, uw: i32, uh: i32, st: &St) {
 static mut CBUF: [u32; 368] = [0; 368];
 static mut CPX: i32 = -1;
 static mut CPY: i32 = 0;
+static mut RIPPLE_T0: u64 = 0;
+static mut RIPPLE_X: i32 = 0;
+static mut RIPPLE_Y: i32 = 0;
+const RIPPLE_TICKS: u64 = 64;
+
+fn ripple_active() -> bool {
+    unsafe {
+        RIPPLE_T0 != 0
+            && crate::mouse::ripple_enabled()
+            && crate::arch::TICKS <= RIPPLE_T0 + RIPPLE_TICKS
+    }
+}
+
+fn ripple_ring(g: &Screen, cx: i32, cy: i32, r: i32, alpha: u32) {
+    if r <= 1 || alpha == 0 {
+        return;
+    }
+    let (r0, r1) = ((r - 1).max(0), r + 1);
+    let (r0q, r1q) = (r0 * r0, r1 * r1);
+    let mut y = -r1;
+    while y <= r1 {
+        let mut x = -r1;
+        while x <= r1 {
+            let d = x * x + y * y;
+            if d >= r0q && d <= r1q {
+                g.mix(cx + x, cy + y, ACC, alpha);
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+fn draw_ripple(g: &Screen) {
+    unsafe {
+        if RIPPLE_T0 == 0 || !crate::mouse::ripple_enabled() {
+            return;
+        }
+        let el = crate::arch::TICKS.saturating_sub(RIPPLE_T0);
+        if el >= RIPPLE_TICKS {
+            return;
+        }
+        let p = (el * 100 / RIPPLE_TICKS) as i32;
+        let mut k = 0;
+        while k < 2 {
+            let age = p - k * 20;
+            if age >= 0 && age < 100 {
+                let r = 9 + age * 40 / 100;
+                let a = (210 - age * 210 / 100).max(0) as u32;
+                ripple_ring(g, RIPPLE_X, RIPPLE_Y, r, a);
+            }
+            k += 1;
+        }
+    }
+}
 
 fn cur_row(j: i32) -> (i32, i32) {
     if j < 0 {
@@ -3910,6 +4690,21 @@ pub unsafe fn splash(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32, p: i32)
     }
 }
 
+fn wheel_scroll(st: &mut St, d: i32) -> bool {
+    // WFA 安装向导是模态层：先给它；随后才轮到前台窗口。
+    if crate::wfa::open() {
+        return crate::wfa::wheel(d);
+    }
+    if unsafe { SEARCH } {
+        return false;
+    }
+    if st.front == 3 && st.open[3] {
+        crate::wfo::scroll(d);
+        return true;
+    }
+    false
+}
+
 pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     let bpp = if bpp == 24 || bpp == 16 { bpp as i32 } else { 32 };
     let mut s = w as i32 / 1280;
@@ -3960,6 +4755,10 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     st.start = false;
     st.eula = true;
     st.welcome = true;
+    if crate::persist::skip_setup() {
+        st.eula = false;
+        st.welcome = false;
+    }
     grid_ensure(st, uw, uh);
     unsafe {
         INST = crate::DISK_N > 0;
@@ -3986,7 +4785,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
         grid_ensure(st, uw, uh);
         let mut full = false;
         let mut cur = false;
-        while let Some((dx, dy, l, r)) = mouse_poll() {
+        while let Some((dx, dy, l, r, dz)) = mouse_poll() {
             let nbtn_before = st.nbtn;
             let di_before = st.dragicon;
             let mut oi = usize::MAX;
@@ -4001,6 +4800,12 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
             st.mx = nx;
             st.my = ny;
             let mut re = dx != 0 || dy != 0;
+            if dz != 0 {
+                let d = crate::mouse::wheel_delta(dz);
+                if wheel_scroll(st, d) {
+                    re = true;
+                }
+            }
             if r && !st.rbtn {
                 rclick(uw, uh, st);
                 re = true;
@@ -4047,6 +4852,9 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                             present_rect(&g, ox, oy, GRID_CELL, GRID_CELL);
                             if nx2 != ox || ny2 != oy { present_rect(&g, nx2, ny2, GRID_CELL, GRID_CELL); }
                         }
+                        // 图标重绘可能覆盖光标像素；补画并提交光标区域。
+                        draw_cursor(&g, st.mx, st.my);
+                        unsafe { present_rect(&g, st.mx - 2, st.my - 2, 20, 27); }
                         partial = true;
                     }
                 }
@@ -4057,7 +4865,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
                 cur = true;
             }
         }
-        if anim_busy() || crate::chat::busy() || crate::wfa::busy() {
+        if anim_busy() || crate::chat::busy() || crate::wfa::busy() || ripple_active() {
             let t = unsafe { crate::arch::TICKS };
             if t != last_tick {
                 last_tick = t;
@@ -4380,11 +5188,13 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         }
         if hit(x + w - 26 - 76, y + h - 78, 76, 34, mx, my) {
             st.eula = false;
+            crate::persist::save();
             return;
         }
         let aw = 112;
         if hit(x + w - 26 - 76 - 12 - aw, y + h - 78, aw, 34, mx, my) {
             st.eula = false;
+            crate::persist::save();
             return;
         }
         let bx = x + 26;
@@ -4428,16 +5238,76 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
             while j < 4 {
                 if hit(sw + j * 46, y + 90, 40, 32, mx, my) {
                     st.wp = j as u8;
+                    crate::persist::save();
                     return;
                 }
                 j += 1;
             }
             if hit(x + w - 58, y + 206, 44, 22, mx, my) {
                 st.names = !st.names;
+                crate::persist::save();
                 return;
             }
             if hit(x + w - 58, y + 328, 44, 22, mx, my) {
                 unsafe { MAC = !MAC };
+                crate::persist::save();
+                return;
+            }
+        }
+        if st.setpg == 1 {
+            let c1 = y + 66;
+            let c2 = y + 264;
+            let bxm = cx + cw - 14 - 60;
+            let bxp = cx + cw - 14 - 28;
+            let swx = cx + cw - 14 - 44;
+            let r1 = c1 + 60;
+            let r2 = c1 + 136;
+            let r3 = c2 + 62;
+            let r4 = c2 + 106;
+            if hit(bxm, r1 - 5, 26, 24, mx, my) {
+                if crate::mouse::speed_down() {
+                    slog("[mouse] speed=");
+                    slog(crate::mouse::speed_label());
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(bxp, r1 - 5, 26, 24, mx, my) {
+                if crate::mouse::speed_up() {
+                    slog("[mouse] speed=");
+                    slog(crate::mouse::speed_label());
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(swx, r2 - 9, 44, 24, mx, my) {
+                let on = crate::mouse::toggle_ripple();
+                slog("[mouse] ripple=");
+                slogu(on as u64);
+                slog("\n");
+                return;
+            }
+            if hit(swx, r3 - 9, 44, 24, mx, my) {
+                let on = crate::mouse::toggle_natural();
+                slog("[mouse] natural=");
+                slogu(on as u64);
+                slog("\n");
+                return;
+            }
+            if hit(bxm, r4 - 5, 26, 24, mx, my) {
+                if crate::mouse::lines_down() {
+                    slog("[mouse] lines=");
+                    slogu(crate::mouse::lines() as u64);
+                    slog("\n");
+                }
+                return;
+            }
+            if hit(bxp, r4 - 5, 26, 24, mx, my) {
+                if crate::mouse::lines_up() {
+                    slog("[mouse] lines=");
+                    slogu(crate::mouse::lines() as u64);
+                    slog("\n");
+                }
                 return;
             }
         }
@@ -4462,7 +5332,10 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                             st.shell = sh;
                             open_win(uw, uh, st, 8);
                         }
-                        5 => st.names = !st.names,
+                        5 => {
+                            st.names = !st.names;
+                            crate::persist::save();
+                        }
                         _ => {}
                     }
                     return;
@@ -4580,13 +5453,13 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
         let (bx, by, bw, bh) = start_box(uw, uh);
         if hit(bx, by, bw, bh, mx, my) {
             let mut i = 0;
-            while i < 8 {
+            while i < 9 {
+                let smk = match sp_kind_at(i) {
+                    Some(k) => k,
+                    None => break,
+                };
                 let (cx, cy, cw, ch) = sg_cell(uw, uh, i as i32);
                 if hit(cx, cy, cw, ch, mx, my) {
-                    let smk = SP_KINDS[i];
-                    if smk == 10 && !crate::wfa::is_installed(b"wfc.chat") {
-                        return;
-                    }
                     open_win(uw, uh, st, smk);
                     st.start = false;
                     return;
@@ -4687,6 +5560,14 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                 if kk == 4 && hit(x + ww - 112, y + 38, 88, 26, mx, my) {
                     crate::store::refresh();
                     return;
+                }
+                if kk == 4 {
+                    let (bi, _, _, _) = crate::catalog::init();
+                    let wfa_y = y + 84 + 22 + (((bi + 1) / 2) as i32) * 22 + 8 + 22;
+                    if hit(x + 24, wfa_y - 4, ww - 48, 28, mx, my) {
+                        crate::wfa::open_chat();
+                        return;
+                    }
                 }
                 if kk == 9 && hit(x + ww - 176, y + 254, 160, 40, mx, my) {
                     sec_scan();
@@ -4883,7 +5764,7 @@ fn search_panel(g: &Screen, uw: i32, uh: i32) {
                 g.round(x + 14, iy, w - 28, 40, 8, HOT);
                 g.round(x + 14, iy + 9, 3, 22, 1, ACC);
             }
-            glyph(g, k, x + 26, iy + 2);
+            glyph_apple(g, k, x + 26, iy + 2);
             g.text(x + 62, iy + 12, KIND_NAMES[k], FG);
             g.text(x + w - 92, iy + 12, "应用", DIM);
             i += 1;
@@ -4990,6 +5871,9 @@ fn draw(g: &Screen, uw: i32, uh: i32, st: &St) {
     }
     if crate::wfa::open() {
         crate::wfa::draw(g, uw, uh);
+    }
+    if unsafe { RIPPLE_T0 != 0 } {
+        draw_ripple(g);
     }
     draw_cursor(g, st.mx, st.my);
     unsafe { present_full(g); }

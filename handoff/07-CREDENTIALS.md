@@ -1,11 +1,12 @@
-# 凭据需求（不包含任何真实值）
+# 凭据需求（不含任何真实值）
 
-| 凭据 | 用途 | 用户维护位置/获取方式 | 什么时候需要 |
+| 凭据 | 用途 | 位置/方式 | 说明 |
 | --- | --- | --- | --- |
-| GitHub 账号记录（用户名/邮箱/口令） | 登录 GitHub 建临时推送令牌、创建/更新 Release | 用户自行维护的 `M:\WFOS\文凡OS-2.1.0\账号.txt`；保持原位，不复制进本包、不入 git、不建议删除 | 需要 git push 或 GitHub API 写操作时向用户确认使用 |
-| GitHub 临时 PAT（repo 写权限） | 推送 main / 上传 Release 资产 | 运行时由用户提供或登录后临时创建；只放环境变量/临时文件，用完撤销 | 推送/发布时 |
-| Cloudflare API 令牌（Account 0fce916424fbee11649d83c8f175c055，Worker os / KV / R2） | 部署 `os.mcwfcc.win` Worker、更新测试版 R2 对象 | 运行时由用户提供，只放环境变量 `CF_API_TOKEN` | 部署后台/更新测试包时 |
-| os.mcwfcc.win 管理员账号口令 | 后台登录、/api/admin/* | 运行时由用户提供到 `WFOS_ADMIN_PW`，只在内存使用 | 后台验证/管理 |
-| WFA 开发签名私钥 | 开发测试包签名 | `tools/dev-signing-key.json`（仓库自带，仅开发测试，生产必须更换） | 本地打包签名；不得当生产发布密钥 |
+| GitHub 账号记录 | 登录 GitHub 创建临时推送令牌 | 用户自行维护的 `M:\WFOS\文凡OS-2.1.0\账号.txt`（保持原位；**禁止**复制进本包/git/证据/聊天记录） | 需要 push 时临时读取；用完不留副本 |
+| GitHub 临时 PAT | 推送 main / Release | 运行时临时创建，只放临时文件/环境变量 | 用完立即撤销并删除 |
+| owner 发布私钥 | 签 WFA/驱动清单/商店目录/镜像清单 | `M:\WFOS\owner-keys\wfos-release-key.json`（**仓库外，未进本包**） | 丢失将无法再签发布物；建议立即离线备份；ACL 限制 |
+| owner 公钥 | 内核验证 | `src/kernel/src/wfa_key.rs`（`RELEASE_N/E`） | 随源码发布；换钥需重新发布 |
+| 开发签名私钥 | 本地开发测试 | `tools/dev-signing-key.json` | 已知开发测试密钥，生产内核拒绝；不得当发布密钥 |
+| 云后台凭据（若继续用 os.mcwfcc.win） | Worker/后台/KV/R2 部署与测试 | 运行时向用户索取，只放环境变量；不写入仓库 | 本阶段未使用 |
 
-注意：`src/` 与 `docs/` 中不含真实令牌或口令；`tools/dev-signing-key.json` 是已知的开发测试密钥，不是生产秘密。任何真实凭据泄露后应立即撤销/轮换。
+本包与 `src/`/`docs/` 不含真实令牌、口令或 owner 私钥。`账号.txt` 不在包内；如发现任何真实凭据泄露，立即撤销/轮换。

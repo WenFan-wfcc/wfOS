@@ -4,3 +4,12 @@ kernel/src/font.rs
 
 # 用户自行维护的 GitHub 账号记录，绝不入库/不进交接包
 账号.txt
+
+__pycache__/
+
+# 主人发布私钥（仓库外，禁止入库）
+owner-keys/
+
+# 构建时由 owner 密钥重新生成的驱动清单签名
+kernel/src/driver_manifest.rs
+kernel/src/store_catalog.rs
