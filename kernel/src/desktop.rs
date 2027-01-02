@@ -1469,11 +1469,26 @@ fn mouse_poll() -> Option<(i32, i32, bool, bool, i32)> {
             crate::mouse::reset_frac();
             return Some((ax - st.mx, ay - st.my, btn & 1 != 0, btn & 2 != 0, 0));
         }
+        // USB HID（UHCI）报告：先处理键盘与鼠标累计量
+        crate::uhci::poll();
+        let (uk, um) = crate::uhci::hid_present();
+        while let Some(sc) = crate::uhci::next_key() {
+            kb_byte(sc);
+        }
+        if let Some((rx, ry, l, r, z)) = crate::uhci::take_mouse() {
+            let (dx, dy) = crate::mouse::accel(rx, ry);
+            return Some((dx, dy, l, r, z));
+        }
         while inb(0x64) & 1 != 0 {
             let st = inb(0x64);
             let b = inb(0x60);
             if st & 0x20 == 0 {
-                kb_byte(b);
+                if !uk {
+                    kb_byte(b);
+                }
+                continue;
+            }
+            if um {
                 continue;
             }
             if MI == 0 && b & 0x08 == 0 {
@@ -2880,6 +2895,8 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
                     "IDE 存储（PIIX）"
                 } else if bk == crate::pci::DRV_AHCI {
                     "AHCI 存储"
+                } else if bk == crate::pci::DRV_UHCI {
+                    "USB UHCI + HID"
                 } else {
                     crate::pci::driver_name(d)
                 };

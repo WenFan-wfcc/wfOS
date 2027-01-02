@@ -32,6 +32,7 @@ mod persist;
 mod ata;
 mod ahci;
 mod nvme;
+mod uhci;
 mod inst;
 mod sec;
 mod net;
@@ -385,6 +386,15 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         desktop::slog(" FAIL\n");
     }
     unsafe { net::init() };
+    {
+        uhci::init();
+        let (k, m) = uhci::hid_present();
+        desktop::slog("[uhci] kbd=");
+        desktop::slogu(k as u64);
+        desktop::slog(" mouse=");
+        desktop::slogu(m as u64);
+        desktop::slog("\n");
+    }
     {
         desktop::slog("[drv] bound=");
         desktop::slogu(pci::bound_count() as u64);
