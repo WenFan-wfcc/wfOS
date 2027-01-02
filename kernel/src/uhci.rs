@@ -790,6 +790,7 @@ pub unsafe fn feed_mouse_report(b: &[u8], maxp: u8) { mouse_report(b, maxp); }
 /// 由桌面输入循环调用：轮询中断 TD，生成键码队列与鼠标累计量。
 pub fn poll() {
     crate::xhci::poll();
+    crate::ehci::poll();
     unsafe {
         if !INITED {
             return;
@@ -848,7 +849,7 @@ pub fn next_key() -> Option<u8> {
 
 pub fn take_mouse() -> Option<(i32, i32, bool, bool, i32)> {
     unsafe {
-        if !MS_ON && !crate::xhci::mouse_present() {
+        if !MS_ON && !crate::xhci::mouse_present() && !crate::ehci::mouse_present() {
             return None;
         }
         let dx = MS_DX;
@@ -871,6 +872,7 @@ pub fn take_mouse() -> Option<(i32, i32, bool, bool, i32)> {
 pub fn hid_present() -> (bool, bool) {
     unsafe {
         let (xk, xm) = crate::xhci::present();
-        (KB_ON || xk, MS_ON || xm)
+        let (ek, em) = crate::ehci::present();
+        (KB_ON || xk || ek, MS_ON || xm || em)
     }
 }
