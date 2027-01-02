@@ -24,6 +24,101 @@ const WFA_ENTRY: usize = 76;
 const MAX_WFA: usize = 5;
 const OFF_SUM3: usize = 464;
 
+// 记事本独立存储扇区（配置盘 LBA1 主副本 + LBA2 备份副本；避开 LBA0 配置扇区与 LBA16 起 WFA 区）
+const NOTE_LBA: u64 = 1;
+const NOTE_LBA_BACKUP: u64 = 2;
+const NOTE_MAGIC: &[u8; 8] = b"WFNOTE01";
+const NOTE_CAP: usize = 480;
+const NOTE_OFF_LEN: usize = 8;
+const NOTE_OFF_SUM: usize = 12;
+const NOTE_OFF_DATA: usize = 16;
+
+fn note_sum(b: &[u8]) -> u32 {
+    let mut s = 0x811c9dc5u32;
+    let mut i = 0usize;
+    while i < b.len() {
+        s ^= b[i] as u32;
+        s = s.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    s
+}
+
+/// 读取记事本：优先 LBA1 主副本，损坏/缺失时回退 LBA2 备份；返回 (长度, 副本号 1/2)。
+pub fn note_read(out: &mut [u8]) -> Option<(usize, u8)> {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => return None,
+        };
+        if d.sectors < NOTE_LBA_BACKUP + 1 {
+            return None;
+        }
+        let cap = out.len().min(NOTE_CAP);
+        let mut idx = 0usize;
+        while idx < 2 {
+            let lba = if idx == 0 { NOTE_LBA } else { NOTE_LBA_BACKUP };
+            let mut buf = [0u8; 512];
+            if ata::read(d, lba, &mut buf) && &buf[0..8] == NOTE_MAGIC {
+                let len = rd32(&buf, NOTE_OFF_LEN) as usize;
+                if len <= cap && rd32(&buf, NOTE_OFF_SUM) == note_sum(&buf[NOTE_OFF_DATA..NOTE_OFF_DATA + len]) {
+                    out[..len].copy_from_slice(&buf[NOTE_OFF_DATA..NOTE_OFF_DATA + len]);
+                    return Some((len, if idx == 0 { 1 } else { 2 }));
+                }
+                crate::desktop::slog("[note] copy checksum bad, try fallback
+");
+            }
+            idx += 1;
+        }
+        None
+    }
+}
+
+/// 写入记事本：先写备份 LBA2，再写主 LBA1，并逐扇区回读校验（双副本原子风格）。
+pub fn note_write(data: &[u8]) -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(d) => d,
+            None => {
+                crate::desktop::slog("[note] save failed: no config disk
+");
+                return false;
+            }
+        };
+        if d.sectors < NOTE_LBA_BACKUP + 1 || data.len() > NOTE_CAP {
+            crate::desktop::slog("[note] save failed: disk too small or note too long
+");
+            return false;
+        }
+        let mut buf = [0u8; 512];
+        buf[0..8].copy_from_slice(NOTE_MAGIC);
+        wr32(&mut buf, NOTE_OFF_LEN, data.len() as u32);
+        wr32(&mut buf, NOTE_OFF_SUM, note_sum(data));
+        buf[NOTE_OFF_DATA..NOTE_OFF_DATA + data.len()].copy_from_slice(data);
+        let mut ok = true;
+        let mut i = 0usize;
+        while i < 2 {
+            let lba = if i == 0 { NOTE_LBA_BACKUP } else { NOTE_LBA };
+            if !ata::write(d, lba, &buf) {
+                ok = false;
+            } else {
+                let mut rb = [0u8; 512];
+                if !ata::read(d, lba, &mut rb) || rb != buf {
+                    ok = false;
+                }
+            }
+            i += 1;
+        }
+        crate::desktop::slog("[note] saved len=");
+        crate::desktop::slogu(data.len() as u64);
+        crate::desktop::slog(" dual=");
+        crate::desktop::slogu(ok as u64);
+        crate::desktop::slog("
+");
+        ok
+    }
+}
+
 // WFA 包体持久化区（配置盘 LBA 16 起，5 个 64KB 槽位；与配置扇区互不影响）
 // 每槽：LBA0 = 头部扇区（WFPK0001 + 长度/名称/文件名/SHA-256），LBA1.. = 包体原文。
 const PKG_MAGIC: &[u8; 8] = b"WFPK0001";

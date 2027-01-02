@@ -324,9 +324,9 @@ const RED: u32 = 0x00E2493F;
 const HOT: u32 = 0x00EDF4FC;
 const BAR: u32 = 0x00F3F6FA;
 
-const DICON: usize = 10;
-const DESK: [usize; 10] = [10, 2, 3, 4, 5, 6, 7, 9, 0, 11];
-const KIND_NAMES: [&str; 12] = ["设置", "任务管理器", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "命令行", "文凡安全", "文凡聊天", "计算器"];
+const DICON: usize = 11;
+const DESK: [usize; 11] = [10, 2, 3, 4, 5, 6, 7, 9, 0, 11, 12];
+const KIND_NAMES: [&str; 13] = ["设置", "任务管理器", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "命令行", "文凡安全", "文凡聊天", "计算器", "记事本"];
 
 // 桌面图标网格参数（Win11 风格）：
 //   图标 48 + 上内边距 8 + 标签两行 16*2 + 下内边距 8 = 96 -> 格子 96x96。
@@ -432,9 +432,9 @@ struct St {
     left: bool,
     start: bool,
     eula: bool,
-    open: [bool; 12],
-    wx: [i32; 12],
-    wy: [i32; 12],
+    open: [bool; 13],
+    wx: [i32; 13],
+    wy: [i32; 13],
     front: i32,
     order: [u8; 8],
     nbtn: usize,
@@ -443,8 +443,8 @@ struct St {
     dragicon: i32,
     offx: i32,
     offy: i32,
-    ix: [i32; 10],
-    iy: [i32; 10],
+    ix: [i32; 13],
+    iy: [i32; 13],
     dragwin: i32,
     wdx: i32,
     wdy: i32,
@@ -462,11 +462,11 @@ struct St {
     rk: i32,
     hidden: bool,
     setpg: u8,
-    saved: [bool; 12],
+    saved: [bool; 13],
     minall: bool,
 }
 
-const SEARCH_EN: [(&str, usize); 12] = [
+const SEARCH_EN: [(&str, usize); 13] = [
     ("settings set config control", 0),
     ("task taskmgr monitor", 1),
     ("pc files explorer computer this", 2),
@@ -479,6 +479,7 @@ const SEARCH_EN: [(&str, usize); 12] = [
     ("security safe antivirus shield", 9),
     ("chat message talk im wenfan", 10),
     ("calc calculator jisuanqi", 11),
+    ("note notepad text jishiben memo", 12),
 ];
 
 static mut SEARCH: bool = false;
@@ -517,7 +518,7 @@ fn se_hit(k: usize) -> bool {
 
 fn se_first() -> i32 {
     let mut k = 0;
-    while k < 12 {
+    while k < 13 {
         if se_hit(k) {
             return k as i32;
         }
@@ -538,11 +539,11 @@ fn se_count() -> i32 {
     n
 }
 
-fn se_list() -> [i32; 12] {
-    let mut out = [-1i32; 12];
+fn se_list() -> [i32; 13] {
+    let mut out = [-1i32; 13];
     let mut k = 0;
     let mut n = 0;
-    while k < 12 {
+    while k < 13 {
         if se_hit(k) {
             out[n] = k as i32;
             n += 1;
@@ -552,9 +553,9 @@ fn se_list() -> [i32; 12] {
     out
 }
 
-static mut APR: [u8; 12] = [100; 12];
+static mut APR: [u8; 13] = [100; 13];
 static mut SPR: u8 = 100;
-static mut DL: [u8; 12] = [0; 12];
+static mut DL: [u8; 13] = [0; 13];
 static mut DHOV: i32 = -1;
 
 fn anim_step() {
@@ -637,9 +638,9 @@ static mut ST: St = St {
     left: false,
     start: false,
     eula: true,
-    open: [false; 12],
-    wx: [0; 12],
-    wy: [0; 12],
+    open: [false; 13],
+    wx: [0; 13],
+    wy: [0; 13],
     front: -1,
     order: [2, 3, 4, 5, 6, 9, 0, 0],
     nbtn: 6,
@@ -648,8 +649,8 @@ static mut ST: St = St {
     dragicon: -1,
     offx: 0,
     offy: 0,
-    ix: [GRID_MARGIN; 10],
-    iy: [GRID_MARGIN; 10],
+    ix: [GRID_MARGIN; 13],
+    iy: [GRID_MARGIN; 13],
     dragwin: -1,
     wdx: 0,
     wdy: 0,
@@ -667,7 +668,7 @@ static mut ST: St = St {
     rk: -1,
     hidden: false,
     setpg: 0,
-    saved: [false; 12],
+    saved: [false; 13],
     minall: false,
 };
 
@@ -1365,6 +1366,30 @@ fn kb_byte(sc: u8) {
                 return;
             }
         }
+        if unsafe { ST.open[12] } && unsafe { ST.front == 12 } {
+            let sh = SHIFT;
+            if CTRL && sc == 0x1F {
+                note_save();
+                unsafe { NEED = true };
+                return;
+            }
+            if sc == 0x0E {
+                unsafe {
+                    if NOTE_LEN > 0 { NOTE_LEN -= 1; NOTE_SAVED = false; NOTE_ERR = false; NEED = true; }
+                }
+                return;
+            }
+            if sc == 0x1C { note_push(b'\n'); unsafe { NEED = true }; return; }
+            if sc == 0x39 { note_push(b' '); unsafe { NEED = true }; return; }
+            if sc == 0x0F { note_push(b'\t'); unsafe { NEED = true }; return; }
+            if let Some(c) = key_char(sc, sh) {
+                if c >= 0x20 && c < 0x7f {
+                    note_push(c);
+                    unsafe { NEED = true };
+                    return;
+                }
+            }
+        }
         if EXT {
             EXT = false;
             match sc {
@@ -1961,6 +1986,141 @@ fn calc_hit(x: i32, y: i32, w: i32, _h: i32, mx: i32, my: i32) -> Option<&'stati
     }
     None
 }
+static mut NOTE: [u8; 480] = [0; 480];
+static mut NOTE_LEN: usize = 0;
+static mut NOTE_SAVED: bool = true;
+static mut NOTE_ERR: bool = false;
+
+fn note_init() {
+    unsafe {
+        let mut tmp = [0u8; 480];
+        if let Some((n, copy)) = crate::persist::note_read(&mut tmp) {
+            let n = n.min(NOTE.len());
+            NOTE[..n].copy_from_slice(&tmp[..n]);
+            NOTE_LEN = n;
+            NOTE_SAVED = true;
+            NOTE_ERR = false;
+            slog("[note] loaded len=");
+            slogu(n as u64);
+            slog(" copy=");
+            slogu(copy as u64);
+            slog("\n");
+        } else {
+            NOTE_LEN = 0;
+            NOTE_SAVED = true;
+            NOTE_ERR = false;
+            slog("[note] empty\n");
+        }
+    }
+}
+
+fn note_push(c: u8) {
+    unsafe {
+        let nc = if c == b'\t' { b' ' } else { c };
+        if (nc >= 0x20 && nc < 0x7f) || nc == b'\n' {
+            if NOTE_LEN < NOTE.len() {
+                NOTE[NOTE_LEN] = nc;
+                NOTE_LEN += 1;
+                NOTE_SAVED = false;
+                NOTE_ERR = false;
+            }
+        }
+    }
+}
+
+fn note_save() {
+    unsafe {
+        let ok = crate::persist::note_write(&NOTE[..NOTE_LEN]);
+        NOTE_SAVED = ok;
+        NOTE_ERR = !ok;
+        slog(if ok { "[note] save ok\n" } else { "[note] save failed\n" });
+    }
+}
+
+fn note_draw_line(g: &Screen, dx: i32, dy: i32, lh: i32, skip: i32, maxl: i32, ln: i32, from: usize, to: usize) {
+    if ln >= skip && ln < skip + maxl {
+        unsafe {
+            if let Ok(t) = core::str::from_utf8(&NOTE[from..to]) {
+                g.text(dx + 12, dy + 10 + (ln - skip) * lh, t, FG);
+            }
+        }
+    }
+}
+
+fn note_draw_text(g: &Screen, dx: i32, dy: i32, dw: i32, dh: i32) {
+    let maxw = dw - 24;
+    let lh = 18i32;
+    let maxl = ((dh - 16) / lh).max(1);
+    let mut total = 1i32;
+    let mut lw = 0i32;
+    let mut i = 0usize;
+    let nlen = unsafe { NOTE_LEN };
+    while i < nlen {
+        let c = unsafe { NOTE[i] };
+        if c == b'\n' {
+            total += 1;
+            lw = 0;
+            i += 1;
+            continue;
+        }
+        let one = [c];
+        let cw = core::str::from_utf8(&one).map(|t| g.text_width(t)).unwrap_or(8);
+        if lw + cw > maxw {
+            total += 1;
+            lw = 0;
+        }
+        lw += cw;
+        i += 1;
+    }
+    let skip = (total - maxl).max(0);
+    let mut line_no = 0i32;
+    let mut start = 0usize;
+    let mut i2 = 0usize;
+    let mut cur_w = 0i32;
+    while i2 <= nlen {
+        let at_end = i2 == nlen;
+        let c = if at_end { b'\n' } else { unsafe { NOTE[i2] } };
+        if c == b'\n' {
+            note_draw_line(g, dx, dy, lh, skip, maxl, line_no, start, i2);
+            line_no += 1;
+            start = i2 + 1;
+            cur_w = 0;
+            i2 += 1;
+            if at_end {
+                break;
+            }
+            continue;
+        }
+        let one = [c];
+        let cw = core::str::from_utf8(&one).map(|t| g.text_width(t)).unwrap_or(8);
+        if cur_w + cw > maxw {
+            note_draw_line(g, dx, dy, lh, skip, maxl, line_no, start, i2);
+            line_no += 1;
+            start = i2;
+            cur_w = 0;
+        }
+        cur_w += cw;
+        i2 += 1;
+    }
+}
+
+fn note_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
+    g.text(x + 16, y + 46, "记事本", ACC);
+    let (dx, dy, dw, dh) = (x + 16, y + 74, w - 32, h - 132);
+    g.round(dx, dy, dw, dh, 10, 0x00F7F9FC);
+    g.frame(dx, dy, dw, dh, LINE);
+    note_draw_text(g, dx, dy, dw, dh);
+    let (st, col) = unsafe {
+        if NOTE_ERR { ("保存失败", RED) }
+        else if NOTE_SAVED { ("已保存", GREEN) }
+        else { ("未保存", AMBER) }
+    };
+    g.text(x + 16, y + h - 40, "字数", DIM);
+    num(g, x + 16 + g.text_width("字数 ") + 2, y + h - 40, unsafe { NOTE_LEN as u64 }, DIM);
+    g.text(x + 96, y + h - 40, st, col);
+    g.text(x + 176, y + h - 40, "Ctrl+S 保存 · Enter 换行 · 退格 · 配置盘双副本", DIM);
+}
+
 fn winsize(k: usize) -> (i32, i32) {
     match k {
         0 => (660, 720),
@@ -1974,6 +2134,7 @@ fn winsize(k: usize) -> (i32, i32) {
         9 => (760, 620),
         10 => (780, 560),
         11 => (360, 500),
+        12 => (620, 440),
         _ => (760, 470),
     }
 }
@@ -2224,13 +2385,13 @@ fn glyph(g: &Screen, i: usize, x: i32, y: i32) {
     }
 }
 
-const APP_TOP: [u32; 12] = [
+const APP_TOP: [u32; 13] = [
     0x00AEB9C9, 0x004B627A, 0x0064C3FF, 0x003BD8FF, 0x004CB6FF, 0x00FFBE58,
-    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C, 0x007A8A9E,
+    0x00FFD60A, 0x00A98CFF, 0x004D4D54, 0x0036D474, 0x0049E86C, 0x007A8A9E, 0x00FFE08A,
 ];
-const APP_BOT: [u32; 12] = [
+const APP_BOT: [u32; 13] = [
     0x005E6978, 0x001E2A38, 0x001A5FD4, 0x00125CE0, 0x000A48D2, 0x00EE5A00,
-    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A, 0x003A4658,
+    0x00FF3B6B, 0x00512FE0, 0x001C1C1E, 0x000C7A38, 0x0014A84A, 0x003A4658, 0x00D89A2B,
 ];
 
 fn app_tile(g: &Screen, x: i32, y: i32, top: u32, bot: u32) {
@@ -2258,7 +2419,7 @@ fn thick_line(g: &Screen, x0: i32, y0: i32, x1: i32, y1: i32, c: u32, w: i32) {
 }
 
 fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
-    let k = i.min(11);
+    let k = i.min(12);
     let (cx, cy) = (x + 40, y + 34);
     let w = 0x00FFFFFF;
     app_tile(g, x + 12, y + 6, APP_TOP[k], APP_BOT[k]);
@@ -2365,6 +2526,15 @@ fn glyph_apple(g: &Screen, i: usize, x: i32, y: i32) {
             g.circle(cx, cy - 3, 3, 0x0024B858);
             g.circle(cx + 9, cy - 3, 3, 0x0024B858);
         }
+        12 => {
+            // 记事本：白色纸页 + 琥珀页眉 + 横线 + 铅笔
+            g.round(cx - 18, cy - 20, 36, 38, 5, w);
+            g.round(cx - 18, cy - 20, 36, 9, 5, 0x00F6C453);
+            g.rect(cx - 11, cy - 5, 22, 2, 0x006B7687);
+            g.rect(cx - 11, cy + 2, 19, 2, 0x006B7687);
+            g.rect(cx - 11, cy + 9, 14, 2, 0x006B7687);
+            thick_line(g, cx + 8, cy + 14, cx + 19, cy + 3, 0x00C0392B, 3);
+        }
         _ => {}
     }
 }
@@ -2457,7 +2627,7 @@ fn icon_label(g: &Screen, x: i32, y: i32, w: i32, t: &str) {
 }
 
 fn draw_icon_cell(g: &Screen, uw: i32, uh: i32, st: &St, i: usize, hover: bool) {
-    let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置", "计算器"];
+    let names = ["文凡聊天", "此电脑", "文凡 OS", "应用商店", "文凡 Office", "图片查看器", "3D 演示", "文凡安全", "设置", "计算器", "记事本"];
     let (x, y) = (st.ix[i], st.iy[i]);
     if x < -500 { return; }
     // 只重画这一格背景（含渐变与网格线），不整屏刷
@@ -3771,7 +3941,7 @@ fn alloc_size(iw: usize, ih: usize, dw: i32, dh: i32) -> &'static str {
     }
 }
 
-const SP_KINDS: [usize; 10] = [3, 5, 6, 7, 11, 8, 9, 4, 2, 10];
+const SP_KINDS: [usize; 11] = [3, 5, 6, 7, 11, 8, 9, 4, 2, 10, 12];
 
 fn sp_kind_at(slot: usize) -> Option<usize> {
     let mut s = 0usize;
@@ -4082,7 +4252,7 @@ fn sh_win(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
 }
 
 fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
-    let k = k.min(11);
+    let k = k.min(12);
     let (cx, cy) = (x + 9, y + 9);
     let w = 0x00FFFFFF;
     g.round(x, y, 18, 18, 5, APP_BOT[k]);
@@ -4170,6 +4340,13 @@ fn mini_apple(g: &Screen, k: usize, x: i32, y: i32) {
                 let kx=cx-6+cc*5; let ky=cy+0+rr*4;
                 g.rect(kx, ky, 3, 2, if rr==2 && cc==2 { 0x00FFCC66 } else { w });
                 cc+=1; } rr+=1; }
+        }
+        12 => {
+            g.round(cx - 6, cy - 8, 12, 16, 2, w);
+            g.rect(cx - 4, cy - 5, 8, 2, 0x00F6C453);
+            g.rect(cx - 4, cy - 1, 7, 1, 0x006B7687);
+            g.rect(cx - 4, cy + 2, 5, 1, 0x006B7687);
+            thick_line(g, cx + 4, cy + 5, cx + 8, cy + 1, 0x00C0392B, 1);
         }
         _ => {}
     }
@@ -4984,7 +5161,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
     ttf::load2("字体-CFF.otf");
     ttf::use_font(0);
     let st = &mut *(&raw mut ST);
-    st.open = [false; 12];
+    st.open = [false; 13];
     st.front = -1;
     st.nbtn = 6;
     st.start = false;
@@ -4995,6 +5172,7 @@ pub unsafe fn run(fb: *mut u32, w: u32, h: u32, pitch: u32, bpp: u32) -> ! {
         st.welcome = false;
     }
     grid_ensure(st, uw, uh);
+    note_init();
     unsafe {
         INST = crate::DISK_N > 0;
         crate::console::puts("[inst] disk_n=");
@@ -5963,6 +6141,7 @@ fn app(g: &Screen, k: usize, x: i32, y: i32) {
         9 => sec_win(g, x, y, w, h),
         10 => crate::chat::win(g, x, y, w, h),
         11 => calc_win(g, x, y, w, h),
+        12 => note_win(g, x, y, w, h),
         _ => sh_win(g, x, y, w, h),
     }
 }

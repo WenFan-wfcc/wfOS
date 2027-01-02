@@ -20,7 +20,7 @@
 - **存储/驱动**：ATA/AHCI/IDE、NVMe（Admin/IO 队列、单扇区读写）、e1000/RTL8139、**Intel HDA 音频（CORB/RIRB + BDL DMA，启动三音提示音，WAV 录制验证 660/880/1320 Hz）**、ACPI 表发现（RSDP/RSDT/XSDT/MADT/HPET/MCFG；UEFI 传入 RSDP）、PCI 枚举与 BAR/IRQ 绑定；设置 → 设备与驱动。
 - **签名**：WFA（`[wfa] 3 PASS / 0 FAIL`）、驱动清单、商店目录、系统镜像（UEFI 启动验签 `[uefi] image signature OK owner=1` + `[boot] uefi_verified=1`；内核/内存盘/非 owner 签名三组篡改均被拒绝且未启动）。
 - **商店**：三层签名目录离线展示；文凡聊天 WFA 安装/升级/修复/卸载向导与包体持久化。
-- **第一方应用**：桌面内置 10 项（2027-01-02 新增计算器；原 9 项设置/此电脑/文凡 OS/应用商店/文凡 Office/图片查看器/3D 演示/命令行/文凡安全）+ WFA 文凡聊天；商店目录仍为 9 内置/1 WFA/5 官网。
+- **第一方应用**：桌面内置 11 项（2027-01-02 新增计算器/记事本；原 9 项设置/此电脑/文凡 OS/应用商店/文凡 Office/图片查看器/3D 演示/命令行/文凡安全）+ WFA 文凡聊天；商店目录仍为 9 内置/1 WFA/5 官网。
 - **UEFI 启动**：OVMF 下 ACPI RSDP 由引导器传入；UEFI 签名启动回归通过。
 
 ## 未完成 / 边界（摘要）
@@ -29,7 +29,7 @@
 - 完整驱动框架：无 AML/ACPI 命名空间、IRP、PnP/电源、IOMMU、用户态驱动宿主；WiFi/GPU 未接入；仅 UHCI（无 EHCI/xHCI）；Hub 最多两级。HDA 仅 QEMU `hda-output` codec 拓扑，固定 48k/16-bit/立体声单次提示音，无通用 PCM/录音/音量/中断，真实 codec 会跳过。
 - WFS 只读；配置/包体裸扇区无原子写/加密；安装器仍把配置盘列为候选。
 - BIOS 路径不验签（`uefi_verified=0`）；UEFI 引导器自身未签名、未走 Secure Boot；无 TPM/回滚/吊销。
-- 第一方记事本/截图/音乐播放器等未做（计算器已完成，见 `docs/evidence-calc-20270102/`）；真实硬件/VMware 全量回归未做。
+- 第一方截图/音乐播放器等未做（计算器/记事本已完成，见 `docs/evidence-calc-20270102/`、`docs/evidence-note-20270102/`）；真实硬件/VMware 全量回归未做。
 
 ## 证据索引
 
