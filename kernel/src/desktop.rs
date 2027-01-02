@@ -2604,7 +2604,12 @@ fn settings(g: &Screen, x: i32, y: i32, w: i32, h: i32) {
             g.text(cx + 14, c2 + 186, "1 行 = 24 逻辑像素，可调 1-10 行", DIM);
 
             set_card(g, cx, c3, cw, 84, "提示");
-            g.text(cx + 14, c3 + 36, "设置立即生效；当前 WFS 只读，重启后恢复默认。", DIM);
+            let cfg_txt = if crate::persist::available() {
+                "设置立即生效；检测到配置盘，重启后保留。"
+            } else {
+                "设置立即生效；未检测到配置盘，重启后恢复默认。"
+            };
+            g.text(cx + 14, c3 + 36, cfg_txt, DIM);
             g.text(cx + 14, c3 + 58, "调试注入的绝对坐标不经过加速曲线。", DIM);
         }
         3 => {

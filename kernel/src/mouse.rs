@@ -54,6 +54,7 @@ pub fn speed_down() -> bool {
             SPEED_IDX -= 1;
             ACC_X = 0;
             ACC_Y = 0;
+            crate::persist::save();
             true
         } else {
             false
@@ -67,6 +68,7 @@ pub fn speed_up() -> bool {
             SPEED_IDX += 1;
             ACC_X = 0;
             ACC_Y = 0;
+            crate::persist::save();
             true
         } else {
             false
@@ -81,6 +83,7 @@ pub fn natural() -> bool {
 pub fn toggle_natural() -> bool {
     unsafe {
         NATURAL = !NATURAL;
+        crate::persist::save();
         NATURAL
     }
 }
@@ -97,6 +100,7 @@ pub fn lines_down() -> bool {
     unsafe {
         if WHEEL_LINES > 1 {
             WHEEL_LINES -= 1;
+            crate::persist::save();
             true
         } else {
             false
@@ -108,6 +112,7 @@ pub fn lines_up() -> bool {
     unsafe {
         if WHEEL_LINES < WHEEL_MAX_LINES {
             WHEEL_LINES += 1;
+            crate::persist::save();
             true
         } else {
             false
@@ -122,7 +127,20 @@ pub fn ripple_enabled() -> bool {
 pub fn toggle_ripple() -> bool {
     unsafe {
         RIPPLE = !RIPPLE;
+        crate::persist::save();
         RIPPLE
+    }
+}
+
+/// 由持久化配置盘在启动时恢复，不再触发保存。
+pub fn set_state(speed: usize, natural: bool, lines: usize, ripple: bool) {
+    unsafe {
+        SPEED_IDX = speed.min(SPEED_LABELS.len() - 1);
+        NATURAL = natural;
+        WHEEL_LINES = lines.clamp(1, WHEEL_MAX_LINES);
+        RIPPLE = ripple;
+        ACC_X = 0;
+        ACC_Y = 0;
     }
 }
 

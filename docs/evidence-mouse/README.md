@@ -73,7 +73,7 @@ python3 tools/input_matrix.py --env qemu-seabios ps2
 
 ## 6. 边界与未做
 
-- 当前设置只在本会话生效；WFS 仍是只读内存盘，重启恢复默认（设置页已注明）。持久化需等可写盘/WFS 写支持。
+- 无配置盘时设置只在本会话生效；挂载带 `WFCFG001` 魔数（或全零≤2MB）的配置盘后，四项鼠标/滚轮/涟漪设置会保存并在重启恢复，见 [docs/evidence-persist/README.md](../evidence-persist/README.md)。WFS 本身仍是只读内存盘。
 - 调试绝对邮箱绕过真实 PS/2 加速曲线；真实 PS/2 相对路径由 QMP `rel` 验证。鼠标加速曲线仅在 QEMU SeaBIOS 实测；OVMF/VMware 未在本轮复测鼠标设置（上一轮 OVMF 实测见 `docs/evidence-input/`）。
 - 滚轮仅接入 WFA 权限页与 WFO 长页面；没有滚动状态的应用（聊天等）不会滚动。未做横向滚轮、惯性滚动。
 - 鼠标加速曲线只实现 Apple 默认表（加速度索引 1.0）乘速度倍率，未实现系统设置里多档曲线插值/参数化曲线切换；Ctrl 涟漪为本次新增的可选可访问性效果，不是 macOS 原生功能。

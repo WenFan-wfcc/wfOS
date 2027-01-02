@@ -24,6 +24,7 @@ mod office;
 
 mod mm;
 mod mouse;
+mod persist;
 mod ata;
 mod ahci;
 mod inst;
@@ -220,6 +221,7 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
         }
     }
     probe_disk();
+    persist::load();
 
     if RAMDISK_SRC != RAMDISK {
         unsafe {
