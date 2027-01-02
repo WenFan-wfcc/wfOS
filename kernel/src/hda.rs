@@ -8,6 +8,7 @@ const GCAP: u32 = 0x00;
 const GCTL: u32 = 0x08;
 const STATESTS: u32 = 0x0E;
 const INTCTL: u32 = 0x20;
+const INTSTS: u32 = 0x24;
 const CORBLBASE: u32 = 0x40;
 const CORBUBASE: u32 = 0x44;
 const CORBWP: u32 = 0x48;
@@ -19,6 +20,7 @@ const RIRBWP: u32 = 0x58;
 const RINTCNT: u32 = 0x5A;
 const RIRBCTL: u32 = 0x5C;
 const SD_CTL: u32 = 0x00;
+const SD_STS: u32 = 0x03;
 const SD_LPIB: u32 = 0x04;
 const SD_CBL: u32 = 0x08;
 const SD_LVI: u32 = 0x0C;
@@ -50,6 +52,10 @@ static mut SD_BASE: u32 = 0;
 static mut READY: bool = false;
 static mut VOLUME: u8 = 4;
 static mut MUTE: bool = false;
+static mut IRQ_OK: bool = false;
+static mut IRQ_SEEN: bool = false;
+static mut IRQ_N: u32 = 0;
+static mut IRQ_LINE: u8 = 0;
 
 fn outl(p: u16, v: u32) {
     unsafe { core::arch::asm!("out dx, eax", in("dx") p, in("eax") v, options(nostack, preserves_flags)) }
@@ -264,6 +270,34 @@ pub fn toggle_mute() -> bool {
     }
 }
 
+#[no_mangle]
+pub extern "C" fn hda_irq_handler() {
+    unsafe {
+        if BASE == 0 {
+            return;
+        }
+        let sts = r32(BASE + INTSTS);
+        let sd = SD_BASE;
+        let lpib = if sd != 0 { r32(sd + SD_LPIB) } else { 0 };
+        IRQ_N = IRQ_N.wrapping_add(1);
+        if IRQ_N <= 4 {
+            crate::console::puts("[hda] irq n=");
+            crate::put_num(IRQ_N as u64);
+            crate::console::puts(" intsts=0x");
+            crate::put_hex(sts as u64);
+            crate::console::puts(" lpib=0x");
+            crate::put_hex(lpib as u64);
+            crate::console::puts("\n");
+        }
+        if sd != 0 {
+            w8(sd + SD_STS, 0xFF);
+        }
+        w32(BASE + INTSTS, sts);
+        w32(BASE + INTCTL, 0);
+        IRQ_SEEN = true;
+    }
+}
+
 fn start_chime() {
     unsafe {
         let sd = SD_BASE;
@@ -278,10 +312,33 @@ fn start_chime() {
         w32(sd + SD_BDLPL, addr_of_mut!(BDL) as u32);
         w32(sd + SD_BDLPU, 0);
         fence(Ordering::SeqCst);
-        w32(sd + SD_CTL, (1 << 20) | 0x2);
-        delay_ms(720);
+        // 最后一条 BDL 置 IOC，流控制开 IOCE；允许 HDA 全局/流中断后等待真实 IRQ
+        let bp = addr_of_mut!(BDL) as *mut u32;
+        write_volatile(bp.add((BDL_N - 1) * 4 + 3), 1); // IOC
+        IRQ_SEEN = false;
+        IRQ_N = 0;
+        if IRQ_OK {
+            w32(BASE + INTCTL, 0xFFFF_FFFF);
+        }
+        fence(Ordering::SeqCst);
+        w32(sd + SD_CTL, (1 << 20) | 0x6);
+        let t0 = crate::arch::TICKS;
+        while !IRQ_SEEN && crate::arch::TICKS.wrapping_sub(t0) < 90 {
+            core::hint::spin_loop();
+        }
+        let waited = crate::arch::TICKS.wrapping_sub(t0);
         let lpib = r32(sd + SD_LPIB);
         w32(sd + SD_CTL, 0);
+        if IRQ_OK {
+            w32(BASE + INTCTL, 0);
+        }
+        crate::console::puts("[hda] chime irq_seen=");
+        crate::put_num(IRQ_SEEN as u64);
+        crate::console::puts(" waited=");
+        crate::put_num(waited);
+        crate::console::puts(" ok=");
+        crate::put_num(IRQ_OK as u64);
+        crate::console::puts("\n");
         loghex("chime done lpib", lpib);
     }
 }
@@ -376,6 +433,16 @@ pub fn init() {
         set_codec_power(1);
         set_codec_power(2);
         set_codec_power(3);
+        // 安装 HDA PCI INTx 中断（QEMU PIIX IRQ 通常为 11）
+        let irq = (pr(bus, dev, 0x3C) & 0xFF) as u8;
+        IRQ_LINE = irq;
+        if irq < 16 {
+            crate::arch::enable_irq_line(irq);
+            IRQ_OK = true;
+            loghex("irq line", irq as u32);
+        } else {
+            loghex("irq invalid line", irq as u32);
+        }
         // 先恢复配置盘中的音量/静音（若存在），再应用到 DAC；首次启动保持默认 5/5 未静音
         let _ = crate::persist::audio_load();
         // DAC 输出音量/静音应用
