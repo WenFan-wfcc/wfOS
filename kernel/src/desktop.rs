@@ -5839,6 +5839,7 @@ fn click(g: &Screen, uw: i32, uh: i32, st: &mut St) {
                             let sh = (k - 1) as u8;
                             crate::sh::start(sh);
                             st.shell = sh;
+                            crate::persist::opt_save();
                             open_win(uw, uh, st, 8);
                         }
                         5 => {

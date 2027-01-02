@@ -259,6 +259,8 @@ pub extern "C" fn kmain(bi: *const BootInfo) -> ! {
     }
     probe_disk();
     persist::load();
+    persist::opt_load();
+    sh::restore_mask(persist::opt_mask());
     {
         desktop::slog("[pkg] stored=");
         desktop::slogu(persist::pkg_count() as u64);

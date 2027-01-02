@@ -105,6 +105,42 @@ fn o(s: &str) {
     }
 }
 
+/// 恢复已安装的可选模块位图（配置盘持久化，最多 4 个 shell 变体）。
+pub fn restore_mask(mask: u32) {
+    unsafe {
+        let mut i = 0usize;
+        while i < N {
+            INS[i] = (mask & (1 << i)) != 0;
+            i += 1;
+        }
+        if mask != 0 {
+            let mut j = 0u8;
+            while (j as usize) < N {
+                if INS[j as usize] {
+                    start(j);
+                    break;
+                }
+                j += 1;
+            }
+        }
+    }
+}
+
+/// 当前已安装可选模块位图（bit0..3 对应 CMD/PowerShell/bash/zsh）。
+pub fn mask() -> u32 {
+    unsafe {
+        let mut m = 0u32;
+        let mut i = 0usize;
+        while i < N {
+            if INS[i] {
+                m |= 1 << i;
+            }
+            i += 1;
+        }
+        m
+    }
+}
+
 pub fn start(i: u8) {
     let i = i.min(3);
     unsafe {

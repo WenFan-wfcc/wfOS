@@ -213,6 +213,99 @@ pub fn audio_save() -> bool {
     }
 }
 
+// 可选功能已安装状态（配置盘 LBA6 主副本 + LBA7 备份副本；位于音频 LBA4/5 之后、WFA LBA16 之前）
+const OPT_MAGIC: &[u8; 8] = b"WFOPT001";
+const OPT_LBA: u64 = 6;
+const OPT_LBA_BACKUP: u64 = 7;
+const OPT_OFF_VER: usize = 8;
+const OPT_OFF_MASK: usize = 12;
+const OPT_OFF_SUM: usize = 16;
+static mut OPT_MASK: u32 = 0;
+
+fn opt_ok(buf: &[u8; 512]) -> bool {
+    &buf[0..8] == OPT_MAGIC
+        && rd32(buf, OPT_OFF_VER) == 1
+        && rd32(buf, OPT_OFF_SUM) == sum_n(buf, OPT_OFF_SUM)
+        && (rd32(buf, OPT_OFF_MASK) & !0xFu32) == 0
+}
+
+/// 读取可选功能已安装位图：LBA6 主副本损坏/缺失回退 LBA7 备份；无配置盘时默认 0。
+pub fn opt_load() -> u32 {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => { OPT_MASK = 0; return 0; }
+        };
+        if d.sectors < OPT_LBA_BACKUP + 1 {
+            OPT_MASK = 0;
+            return 0;
+        }
+        let mut i = 0usize;
+        while i < 2 {
+            let lba = if i == 0 { OPT_LBA } else { OPT_LBA_BACKUP };
+            let mut buf = [0u8; 512];
+            if ata::read(d, lba, &mut buf) && opt_ok(&buf) {
+                OPT_MASK = rd32(&buf, OPT_OFF_MASK);
+                crate::desktop::slog("[opt] loaded mask=");
+                crate::desktop::slogu(OPT_MASK as u64);
+                crate::desktop::slog(" copy=");
+                crate::desktop::slogu((i + 1) as u64);
+                crate::desktop::slog("\n");
+                return OPT_MASK;
+            }
+            i += 1;
+        }
+        OPT_MASK = 0;
+        crate::desktop::slog("[opt] defaults mask=0\n");
+        0
+    }
+}
+
+pub fn opt_mask() -> u32 {
+    unsafe { OPT_MASK }
+}
+
+/// 保存可选功能已安装位图（先备份 LBA7 再主 LBA6，回读校验）。
+pub fn opt_save() -> bool {
+    unsafe {
+        let d = match &*(&raw const DISK) {
+            Some(v) => v,
+            None => return false,
+        };
+        if d.sectors < OPT_LBA_BACKUP + 1 {
+            return false;
+        }
+        let m = crate::sh::mask() & 0xF;
+        let mut buf = [0u8; 512];
+        buf[0..8].copy_from_slice(OPT_MAGIC);
+        wr32(&mut buf, OPT_OFF_VER, 1);
+        wr32(&mut buf, OPT_OFF_MASK, m);
+        let s = sum_n(&buf, OPT_OFF_SUM);
+        wr32(&mut buf, OPT_OFF_SUM, s);
+        let mut ok = true;
+        let mut i = 0usize;
+        while i < 2 {
+            let lba = if i == 0 { OPT_LBA_BACKUP } else { OPT_LBA };
+            if !ata::write(d, lba, &buf) {
+                ok = false;
+            } else {
+                let mut rb = [0u8; 512];
+                if !ata::read(d, lba, &mut rb) || rb != buf {
+                    ok = false;
+                }
+            }
+            i += 1;
+        }
+        OPT_MASK = m;
+        crate::desktop::slog("[opt] saved mask=");
+        crate::desktop::slogu(m as u64);
+        crate::desktop::slog(" dual=");
+        crate::desktop::slogu(ok as u64);
+        crate::desktop::slog("\n");
+        ok
+    }
+}
+
 // WFA 包体持久化区（配置盘 LBA 16 起，5 个 64KB 槽位；与配置扇区互不影响）
 // 每槽：LBA0 = 头部扇区（WFPK0001 + 长度/名称/文件名/SHA-256），LBA1.. = 包体原文。
 const PKG_MAGIC: &[u8; 8] = b"WFPK0001";
