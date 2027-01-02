@@ -1,9 +1,9 @@
 wfOS x64 2.2 开发线镜像（2027-01-03 构建）
 
 文件：wfos-x64.iso
-大小：2,934,784 B
-sha256：bfc13b37c0c37161b6ad4d4f83a32ad46606f9652c35df534eb7781aa2d2df96
-kernel.bin：626,368 B，sha256 6df3cda861940aa71a2d024e31ea2c66728c7145d2a08d01b385d8e1165cf4a2
+大小：2,936,832 B
+sha256：3fed86a50a72a4bad06063c4e265ad56e5fcc0f54fb33b8de9a40c954b640013
+kernel.bin：627,296 B，sha256 e7fadc79ee0bcc5085e9815e9423fe13cae6f37183b9f270d4b3778effa2af96
 对应源码：GitHub WenFan-wfcc/wfOS main（579cfbb 及之后；见仓库 git log）
 启动：BIOS（SeaBIOS）或 UEFI（OVMF，需 owner 签名 image.sig）；QEMU 7.2.22 实测。
 
@@ -12,7 +12,7 @@ kernel.bin：626,368 B，sha256 6df3cda861940aa71a2d024e31ea2c66728c7145d2a08d01
   - WFS 内存盘可写 + 配置盘用户文本文件持久化（note.txt、用户区 8×32KB）；
   - WFO wfo://live 在线拉取 + 真实 Cloudflare TLS 证书链/通配符 SAN 修复；
   - WFA 第 6 暂存槽（5 主槽全满更新先写新槽再擦旧槽）；
-  - HDA 实际 PCI IRQ 11 流完成中断；HDA 音量/静音持久化（LBA4/5 双副本）；可选 shell 安装状态持久化（LBA6/7）；
+  - HDA 实际 PCI IRQ 11 流完成中断；hda-duplex ADC 采集流静音自检（部分完成，非静音音频未验证）；HDA 音量/静音持久化（LBA4/5 双副本）；可选 shell 安装状态持久化（LBA6/7）；
   - 可选命令行 wls/wnew/wcat/wrm 界面实测与输入即时重绘；
   - BIOS 路径默认告警；WFOS_REQUIRE_UEFI=1 可拒绝未验签 BIOS 路径。
 

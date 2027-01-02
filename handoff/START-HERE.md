@@ -1,7 +1,7 @@
 # START HERE
 
 1. 这是文凡 OS（wfOS）x64：自带引导、内核、WFS 内存盘、图形桌面、WFA 应用包与 Windows PE 兼容层实验。
-2. 当前基线：**2.2 开发线（2027-01-03 构建）**，GitHub `WenFan-wfcc/wfOS` `main`（最新提交见 `git log` / GitHub）。镜像：`dist/wfos-x64.iso`，2,934,784 B，sha256 `bfc13b37c0c37161b6ad4d4f83a32ad46606f9652c35df534eb7781aa2d2df96`；kernel 626,368 B sha256 `6df3cda861940aa71a2d024e31ea2c66728c7145d2a08d01b385d8e1165cf4a2`。
+2. 当前基线：**2.2 开发线（2027-01-03 构建）**，GitHub `WenFan-wfcc/wfOS` `main`（最新提交见 `git log` / GitHub）。镜像：`dist/wfos-x64.iso`，2,936,832 B，sha256 `3fed86a50a72a4bad06063c4e265ad56e5fcc0f54fb33b8de9a40c954b640013`；kernel 627,296 B sha256 `e7fadc79ee0bcc5085e9815e9423fe13cae6f37183b9f270d4b3778effa2af96`。
 3. 代码在 `src/`，可发布镜像与校验在 `dist/`，规范/踩坑/交付边界在 `docs/`（**先读 `docs/2.2-交付与边界.md`**），证据在 `docs/evidence-*` 与 `evidence/`。
 4. 看到桌面的最快命令（QEMU 不在 PATH 时先读 `04-BUILD.md`）：
 
